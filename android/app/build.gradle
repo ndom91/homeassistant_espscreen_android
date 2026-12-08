@@ -1,0 +1,70 @@
+// The screen app: SDL2's Java shell around libmain.so, which is the screen firmware (src/main/cpp/CMakeLists.txt).
+// tools/android/build.py generates the firmware's sources and passes them here as -PfirmwareCmake, with -PsdlDir.
+plugins {
+    id 'com.android.application'
+}
+
+def firmwareCmake = project.findProperty('firmwareCmake')
+def sdlDir = project.findProperty('sdlDir')
+// arm64-v8a for the emulator and every recent tablet; -Pabis=arm64-v8a,armeabi-v7a for an older 32-bit one.
+def abis = (project.findProperty('abis') ?: 'arm64-v8a').split(',')
+
+android {
+    namespace 'dev.tessera.screen'
+    compileSdk 35
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'dev.tessera.screen'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+        externalNativeBuild {
+            cmake {
+                arguments "-DFIRMWARE_CMAKE=${firmwareCmake}", "-DSDL_DIR=${sdlDir}", '-DANDROID_STL=c++_static'
+            }
+        }
+        ndk {
+            abiFilters(*abis)
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+
+    sourceSets {
+        main {
+            // SDL's Java side (SDLActivity and friends), from the same SDL release as the native library.
+            java.srcDirs += "${sdlDir}/android-project/app/src/main/java"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+tasks.named('preBuild') {
+    doFirst {
+        if (!firmwareCmake || !sdlDir) {
+            throw new GradleException('Build the app with tools/android/build.py, which generates the firmware.')
+        }
+    }
+}

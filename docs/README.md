@@ -90,6 +90,8 @@
 - [ENERGY.md](ENERGY.md): the energy card, from Home Assistant's Energy settings to the diagram on the glass.
 - [EMULATOR_ARCHITECTURE.md](EMULATOR_ARCHITECTURE.md): the editor's firmware preview, the firmware built to
   WebAssembly.
+- [ANDROID.md](ANDROID.md): an Android tablet as a screen, the firmware built as an ESPHome host program in an Android
+  app (experimental).
 - [TRANSLATING.md](TRANSLATING.md): the languages, and adding one.
 - [CALIBRATING.md](CALIBRATING.md): calibrating a resistive panel (the CYD) over USB, and the touch orientation it
   assumes.
