@@ -115,6 +115,12 @@ class AndroidBuild(host.Build):
                           r"\1    lambda: 'return {screen_host::lan_address()};'\n    update_interval: 60s\n", core, count=1)
         if n != 1:
             host.shape_error('the fixed IP address sensor of the host core')
+        # The add-on calls a screen's actions by the node name this sensor reports (esphome.<node>_screen_message). The
+        # name of the build lacks the MAC suffix ESPHome adds while the program runs, so the sensor reports that one.
+        core, n = re.subn(r'(?m)^(    name: "Device name"\n    entity_category: diagnostic\n)    lambda: \'return \{"\$\{DEVICE_NAME\}"\};\'\n',
+                          r"\1    lambda: 'return {App.get_name()};'\n", core, count=1)
+        if n != 1:
+            host.shape_error('the Device name sensor of the host core')
         core_path.write_text(core)
         board = (self.tree / 'packages' / 'boards' / self.variant.file).read_text()
         panel = {key: int(re.search(rf'(?m)^  {key}: "?(\d+)"?', board)[1]) for key in ('PANEL_W', 'PANEL_H')}

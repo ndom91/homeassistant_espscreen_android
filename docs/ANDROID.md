@@ -60,7 +60,8 @@ that host build and packs it into an Android app:
    - the API asks for encryption without a key (`encryption: {}`): it takes a connection without one until Home
      Assistant sets a key, then keeps it in the app's storage and speaks only encrypted;
    - the API never restarts the program for want of a client. An ESP32 restarts after 15 minutes without one;
-   - the node name ends in the MAC address (`name_add_mac_suffix`);
+   - the node name ends in the MAC address (`name_add_mac_suffix`), and the Device name sensor reports that name, which
+     the add-on calls the screen's actions by (`esphome.<node>_screen_message`), instead of the build's name without it;
    - the mDNS component keeps the services it compiles, and a minute's interval hands them to the app (below);
    - the backlight's output (the output of the light `back_light`) writes the tablet's brightness instead of nothing;
    - a board whose panel is portrait and turned a quarter by LVGL (every 1280 x 800 board) is built lying down at
@@ -101,8 +102,9 @@ pointer it reads, so touch lands where the finger is at any resolution.
 
 ## Building
 
-You need the Android SDK with NDK 28.2 and CMake 3.31, a JDK 17, git, and ESPHome in a Python environment (the version
-of `screen_manager/Dockerfile`).
+You need the Android SDK with NDK 28.2 and CMake 3.31, a JDK 17, git, ESPHome in a Python environment (the version of
+`screen_manager/Dockerfile`), and SDL2's development files (`brew install sdl2`, `apt install libsdl2-dev`): ESPHome's
+SDL display asks `sdl2-config` while it checks the configuration, also for the Android build, which leaves its flags out.
 
 ```bash
 python3 -m venv .esphome/venv && .esphome/venv/bin/pip install 'esphome==2026.9.0'
