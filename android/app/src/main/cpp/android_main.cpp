@@ -7,6 +7,7 @@
 //   (adb logcat -s tessera).
 // - SDL stops its event loop while the activity is paused. A screen keeps answering Home Assistant then, so the
 //   loop must not block on pause.
+// - Each install has a MAC address of its own (screen_host.h), made on first start and kept in the app's storage.
 #include <SDL.h>
 #include <android/log.h>
 #include <pthread.h>
@@ -14,11 +15,35 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <random>
 #include <string>
 
 int esphome_host_main(int argc, char **argv);
 
+uint8_t screen_host_mac[6];
+
 namespace {
+
+// The install's MAC address from <storage>/mac, made the first time: random, locally administered (bit 1 of the first
+// byte) and unicast (bit 0 clear), so it never claims a manufacturer's address. Clearing the app's data makes a new one,
+// which Home Assistant sees as a new device.
+void load_mac(const std::string &storage) {
+  const std::string path = storage + "/mac";
+  if (FILE *f = fopen(path.c_str(), "rb")) {
+    size_t read = fread(screen_host_mac, 1, sizeof screen_host_mac, f);
+    fclose(f);
+    if (read == sizeof screen_host_mac)
+      return;
+  }
+  std::random_device random;
+  for (uint8_t &byte : screen_host_mac)
+    byte = static_cast<uint8_t>(random());
+  screen_host_mac[0] = (screen_host_mac[0] & 0xFC) | 0x02;
+  if (FILE *f = fopen(path.c_str(), "wb")) {
+    fwrite(screen_host_mac, 1, sizeof screen_host_mac, f);
+    fclose(f);
+  }
+}
 
 int log_pipe[2];
 
@@ -55,10 +80,14 @@ void logcat_for_stdout() {
 
 extern "C" int SDL_main(int argc, char *argv[]) {
   logcat_for_stdout();
-  if (const char *storage = SDL_AndroidGetInternalStoragePath()) {
-    setenv("ESPHOME_PREFDIR", storage, 1);
-    setenv("HOME", storage, 1);
+  const char *storage = SDL_AndroidGetInternalStoragePath();
+  if (storage == nullptr) {
+    __android_log_write(ANDROID_LOG_FATAL, "tessera", "no app storage: cannot keep settings or a MAC address");
+    return 1;
   }
+  setenv("ESPHOME_PREFDIR", storage, 1);
+  setenv("HOME", storage, 1);
+  load_mac(storage);
   SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
   SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
   return esphome_host_main(argc, argv);

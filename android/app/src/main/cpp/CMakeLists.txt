@@ -43,7 +43,6 @@ if(ANDROID)
   set_source_files_properties(${FIRMWARE_SRC}/esphome/components/host/core.cpp PROPERTIES
                               COMPILE_DEFINITIONS "main=esphome_host_main")
   target_link_libraries(main PRIVATE SDL2 log android)
-  target_compile_options(main PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/android_compat.h>")
 else()
   find_package(SDL2 REQUIRED CONFIG)
   add_executable(tessera_screen ${FIRMWARE_SOURCES} ${LIBRARY_SOURCES})
@@ -52,4 +51,5 @@ else()
 endif()
 
 target_include_directories(${TARGET} PRIVATE ${FIRMWARE_SRC} ${LIBRARY_INCLUDES})
-target_compile_options(${TARGET} PRIVATE ${FLAGS})
+target_compile_options(${TARGET} PRIVATE ${FLAGS}
+                       "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/screen_host.h>")

@@ -6,6 +6,7 @@ SDL display and touchscreen in its place) and changes what only a render needs:
 
 - the display is shown, not headless, and the API carries none of the render harness's actions;
 - the clock is Home Assistant's, as on a screen;
+- the IP address sensor reports the tablet's address, and each install makes its own MAC address (screen_host.h);
 - the API never restarts the program for want of a client (on the host a restart ends the process, and the app);
 - a board whose panel is portrait and turned a quarter by LVGL (every 1280 x 800 board) is built lying down at
   1280 x 800 with no turn, which gives the same sizes (the looks take the long and the short side, not the width).
@@ -66,6 +67,12 @@ class AndroidBuild(host.Build):
         core, n = re.subn(r'(?m)^time:\n  - platform: host\n    timezone: [^\n]*\n', 'time:\n  - platform: homeassistant\n', core, count=1)
         if n != 1:
             host.shape_error('the host time of the host core')
+        # The add-on reads this sensor for a screen's address (troubleshooting reports, which network a picture comes
+        # from); the render's fixed 127.0.0.1 becomes the tablet's own (screen_host.h).
+        core, n = re.subn(r'(?m)^(    name: "IP address"\n    entity_category: diagnostic\n)    lambda: \'return \{"127\.0\.0\.1"\};\'\n',
+                          r"\1    lambda: 'return {screen_host::lan_address()};'\n    update_interval: 60s\n", core, count=1)
+        if n != 1:
+            host.shape_error('the fixed IP address sensor of the host core')
         core_path.write_text(core)
         board = (self.tree / 'packages' / 'boards' / self.variant.file).read_text()
         panel = {key: int(re.search(rf'(?m)^  {key}: "?(\d+)"?', board)[1]) for key in ('PANEL_W', 'PANEL_H')}

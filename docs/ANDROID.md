@@ -13,6 +13,7 @@ that host build and packs it into an Android app:
 1. It writes the host mirror of a board's chain with `host.Build`, then changes what only a render needs:
    - the display is shown, not headless;
    - the clock is Home Assistant's, as on a screen;
+   - the IP address sensor reports the tablet's address instead of the render's fixed 127.0.0.1;
    - the API carries none of the render harness's actions (one of them writes files);
    - the API never restarts the program for want of a client. An ESP32 restarts after 15 minutes without one, and on
      the host a restart ends the process, which closes the app;
@@ -25,10 +26,22 @@ that host build and packs it into an Android app:
 4. `android_main.cpp` is SDL's entry point. It points the host platform's preferences at the app's storage, copies
    ESPHome's log from stdout to logcat, keeps SDL's loop running while the activity is paused, and starts the host
    platform's own `main()`.
-5. `android_compat.h` is included before every source: it supplies `pthread_getname_np` below Android 8, and makes
-   `settimeofday` fail with `EPERM`. Android's seccomp filter kills an app that sets the clock, and ESPHome calls it
-   whenever Home Assistant sends the time. Android keeps its own clock right, and ESPHome logs the failure and keeps
-   the time zone Home Assistant sent.
+5. `screen_host.h` is included before every C++ source, on Android and on the desktop. Its `lan_address()` is what the
+   IP address sensor reports: the source address of the default route, found by connecting a UDP socket towards an
+   address of the documentation range (RFC 5737), which sends nothing. On Android it also:
+   - replaces the host platform's MAC address, a constant of the build that is the same for every host program, with
+     the install's own (below);
+   - makes `settimeofday` fail with `EPERM`. Android's seccomp filter kills an app that sets the clock, and ESPHome
+     calls it whenever Home Assistant sends the time. Android keeps its own clock right, and ESPHome logs the failure
+     and keeps the time zone Home Assistant sent;
+   - supplies `pthread_getname_np` below Android 8.
+
+### The MAC address
+
+Home Assistant tells ESPHome devices apart by their MAC address. The host platform's is fixed at build time, and its
+default is the same for every host program, so each install makes its own on first start (`android_main.cpp`): six
+random bytes, locally administered and unicast, kept in the app's storage as `mac`. It stays the same when the app
+restarts or is updated. Clearing the app's data makes a new one, and Home Assistant then sees a new device.
 
 ESPHome's SDL display scales its picture to the window (`SDL_RenderSetLogicalSize`) and SDL turns touches into the
 pointer it reads, so a tablet with another resolution shows the board's picture letterboxed and touch still lands where
@@ -68,10 +81,8 @@ computer's loopback; Home Assistant on another machine needs a relay from the co
 
 ## What it does not do yet
 
-- **One MAC address for every tablet.** The ESPHome host platform's default MAC is the same for every host program,
-  and Home Assistant tells ESPHome devices apart by their MAC. Two tablets take over each other's entry.
-- **The IP address sensor says 127.0.0.1.** Troubleshooting reports cannot reach the screen's log, and a Home Assistant
-  on two networks may hand the screen a picture address on the wrong one.
+- **One name per APK.** The node name is set when the app is built (`--name`), and Home Assistant names a screen's
+  actions after it (`esphome.<name>_screen_message`). Two tablets need two builds with different names.
 - **No mDNS.** The host platform does not announce itself, so Home Assistant does not discover the tablet, and does not
   follow it to a new IP address; give the tablet a DHCP reservation.
 - **No API encryption.**
@@ -84,4 +95,4 @@ computer's loopback; Home Assistant on another machine needs a relay from the co
 
 - `tools/android/build.py`: the build, from a board key to an APK.
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and
-  `android_compat.h`; `app/src/main/java/dev/tessera/screen/ScreenActivity.java` keeps the screen on and full screen.
+  `screen_host.h`; `app/src/main/java/dev/tessera/screen/ScreenActivity.java` keeps the screen on and full screen.
