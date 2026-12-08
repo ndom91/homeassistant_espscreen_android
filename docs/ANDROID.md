@@ -10,8 +10,9 @@ and setting it up: [the README](../README.md).
 - `tessera/`: Tessera, a git submodule pinned to a Tessera release (a `screens-v*` tag). Nothing in it is changed.
 - `tools/android/build.py`: the build, from a board key to an APK.
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and `screen_host.h`;
-  `app/src/main/java/dev/tessera/screen/ScreenActivity.java` keeps the screen on and full screen, and answers the
-  firmware's calls.
+  `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
+  the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`. The launcher icon
+  is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from Android 8.
 - `.github/workflows/android.yml` builds the APKs; `upstream.yml` follows Tessera's releases (below).
 
 `build.py` also works from inside Tessera's own tree (with `tools/android/` and `android/` copied in), so the app could
@@ -37,6 +38,11 @@ board's include tree with the ESP32 hardware taken out, and an SDL display and t
    - the API never restarts the program for want of a client. An ESP32 restarts after 15 minutes without one;
    - the node name ends in the MAC address (`name_add_mac_suffix`);
    - the mDNS component keeps the services it compiles, and a minute's interval hands them to the app (below);
+   - a **Kiosk lock** switch (a template switch, off by default and restored at boot) and the tablet's battery: a
+     **Battery Level** sensor in the `battery` device class and a **Battery Charging** binary sensor in the
+     `battery_charging` class, which the firmware finds as it finds a board's (`tessera/docs/BATTERY.md`). The level's
+     update, once a minute, publishes the charging state too, since a template binary sensor's lambda runs on every
+     loop;
    - the backlight's output (the output of the light `back_light`) writes the tablet's brightness instead of nothing;
      a board without one stops the build unless `--no-backlight` is given;
    - every board is built lying down with no turn, at its panel's long side by its short side: a portrait panel that
@@ -86,6 +92,18 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
   `screenBrightness`.
 - **Wi-Fi.** A Wi-Fi lock in low-latency mode keeps Wi-Fi out of power saving while the app runs, as Tessera's ESP32
   screens keep theirs, so Home Assistant's messages do not wait for the access point's next beacon.
+- **The kiosk lock.** The switch calls `setKioskLock`, applied again whenever the app comes to the front (Android pins
+  only an activity in front). On, the app starts lock task mode (`startLockTask`). Without device owner that is screen
+  pinning: Android asks once and a gesture unpins. When the app is device owner (`KioskAdmin`, set with
+  `dpm set-device-owner`), it first allows itself lock task (`setLockTaskPackages`), so nothing asks, and disables the
+  keyguard and the status bar and sets "stay awake while plugged in". Off undoes each.
+- **The battery.** `batteryLevel()` and `batteryCharging()` read Android's sticky battery broadcast.
+
+The activity itself shows in front of the lock screen and turns the screen on when it starts (`setShowWhenLocked`,
+`setTurnScreenOn`, and the window flags below Android 8.1), asks a lock without a PIN to go away
+(`requestDismissKeyguard`), keeps the screen on (`FLAG_KEEP_SCREEN_ON`), and hides the system bars again when a swipe
+brings them back (SDL does that only for a window of its own in full screen, which ESPHome's is not). `BootReceiver`
+starts it when the tablet starts; Android 10 and later allow that only for the home app or a device owner.
 
 `screen_host.h` is included before every C++ source, on Android and on the desktop. Its `lan_address()` is what the IP
 address sensor reports: the source address of the default route, found by connecting a UDP socket towards an address
@@ -137,7 +155,8 @@ a fix, and `main` stays on the last release that built.
 - **Firmware updates do not apply.** ESP Screen Manager offers the board's update; the app is updated by installing a
   new APK.
 - **Audio, the camera and the microphone** are left out, as in every host build.
-- **The tablet's own screen timeout** stays off while the app is in front; the firmware's standby dims it instead.
+- **The screen never switches off.** The firmware's standby dims it to the tablet's lowest brightness. Switching the
+  panel off would need a way to switch it on again by touch, which Android does not give an app.
 - **Very short taps can be missed.** ESPHome's SDL touchscreen reads the pointer every 20 ms, and a tap shorter than
   that may fall between two reads. A finger normally presses longer.
 - **High-resolution tablets** (2560 x 1600) scale the board's picture in software on every frame; not measured yet.

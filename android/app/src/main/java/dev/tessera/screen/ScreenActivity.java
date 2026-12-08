@@ -1,13 +1,19 @@
 package dev.tessera.screen;
 
+import android.app.ActivityManager;
+import android.app.KeyguardManager;
+import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
@@ -16,11 +22,12 @@ import android.view.WindowManager;
 import org.libsdl.app.SDLActivity;
 
 /**
- * The screen: SDL's activity, whose native side (libmain.so) is the screen firmware. Kept on and full screen, as a
- * screen on a wall is. The firmware calls the static methods below from its own thread (android_main.cpp) for what the
- * ESPHome host platform cannot do on a tablet: announce itself over mDNS, set the screen's brightness, and restart.
- * Wi-Fi stays out of power saving while the app runs, as on Tessera's ESP32 screens, so Home Assistant's messages and
- * a finger's actions do not wait for the access point's next beacon.
+ * The screen: SDL's activity, whose native side (libmain.so) is the screen firmware. Kept on, full screen and in front
+ * of the lock screen, as a screen on a wall is: only the firmware's own standby dims it. The firmware calls the static
+ * methods below from its own thread (android_main.cpp) for what the ESPHome host platform cannot do on a tablet:
+ * announce itself over mDNS, set the screen's brightness, restart, lock the tablet to the app (its Kiosk lock switch)
+ * and read the battery. Wi-Fi stays out of power saving while the app runs, as on Tessera's ESP32 screens, so Home
+ * Assistant's messages and a finger's actions do not wait for the access point's next beacon.
  */
 public class ScreenActivity extends SDLActivity {
     private static final String TAG = "tessera";
@@ -31,6 +38,9 @@ public class ScreenActivity extends SDLActivity {
     private WifiManager.WifiLock wifiLock;
     private boolean resumed;
     private boolean restartPending;
+    // What the firmware's Kiosk lock switch asks for; applied again whenever the app comes to the front, since Android
+    // pins only an activity in front.
+    private boolean kioskWanted;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,6 +50,7 @@ public class ScreenActivity extends SDLActivity {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        showOverLockScreen();
         hideSystemBars();
         WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
         if (wifi != null) {
@@ -57,7 +68,9 @@ public class ScreenActivity extends SDLActivity {
         resumed = true;
         if (restartPending) {
             relaunch();
+            return;
         }
+        applyKioskLock();
     }
 
     @Override
@@ -80,6 +93,39 @@ public class ScreenActivity extends SDLActivity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             hideSystemBars();
+        }
+    }
+
+    /**
+     * The system bars came back (a swipe from the edge): hidden again after a moment. SDL hides them again only for a
+     * window of its own in full screen, which ESPHome's is not.
+     */
+    @Override
+    public void onSystemUiVisibilityChange(int visibility) {
+        super.onSystemUiVisibilityChange(visibility);
+        if ((visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {
+            getWindow().getDecorView().postDelayed(this::hideSystemBars, 2000);
+        }
+    }
+
+    /**
+     * In front of the lock screen, and the screen on when the app starts: the tablet shows the screen, not its lock. A
+     * lock without a PIN goes away by itself; one with a PIN asks once, as Android requires, unless the kiosk lock runs
+     * as device owner and turns the lock screen off.
+     */
+    @SuppressWarnings("deprecation")
+    private void showOverLockScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                    | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+        }
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (keyguard != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            keyguard.requestDismissKeyguard(this, null);
         }
     }
 
@@ -203,6 +249,79 @@ public class ScreenActivity extends SDLActivity {
         startActivity(Intent.makeRestartActivityTask(new ComponentName(this, ScreenActivity.class)));
         // Not Runtime.exit: that runs the native side's static destructors while the firmware's thread still runs.
         Process.killProcess(Process.myPid());
+    }
+
+    /**
+     * The firmware's Kiosk lock switch: on pins the app to the screen (Android's lock task), so Home and Recents do not
+     * leave it. Without device owner, Android asks once to pin it, and a held Back and Recents unpins it. As device
+     * owner (KioskAdmin) it asks nothing, and the lock screen and the status bar stay away, and the screen stays on
+     * while the tablet is plugged in. Off undoes all of it.
+     */
+    public static void setKioskLock(boolean on) {
+        ScreenActivity screen = screen();
+        if (screen != null) {
+            screen.runOnUiThread(() -> {
+                screen.kioskWanted = on;
+                screen.applyKioskLock();
+            });
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyKioskLock() {
+        DevicePolicyManager policy = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        if (policy != null && policy.isDeviceOwnerApp(getPackageName())) {
+            ComponentName admin = new ComponentName(this, KioskAdmin.class);
+            policy.setLockTaskPackages(admin, kioskWanted ? new String[] {getPackageName()} : new String[0]);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                policy.setKeyguardDisabled(admin, kioskWanted);
+                policy.setStatusBarDisabled(admin, kioskWanted);
+            }
+            int plugged = BatteryManager.BATTERY_PLUGGED_AC | BatteryManager.BATTERY_PLUGGED_USB
+                    | BatteryManager.BATTERY_PLUGGED_WIRELESS;
+            policy.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN,
+                    kioskWanted ? Integer.toString(plugged) : "0");
+        }
+        ActivityManager activities = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        boolean pinned = activities != null && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                ? activities.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE
+                : activities.isInLockTaskMode());
+        try {
+            if (kioskWanted && !pinned && resumed) {
+                startLockTask();
+            } else if (!kioskWanted && pinned) {
+                stopLockTask();
+            }
+        } catch (IllegalStateException | SecurityException refused) {
+            Log.w(TAG, "kiosk lock: " + refused.getMessage());
+        }
+    }
+
+    /** The battery's level in percent, or -1 when the tablet does not say: the firmware's Battery Level sensor. */
+    public static int batteryLevel() {
+        Intent battery = batteryStatus();
+        if (battery == null) {
+            return -1;
+        }
+        int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        return level < 0 || scale <= 0 ? -1 : Math.round(level * 100f / scale);
+    }
+
+    /** Whether the battery charges (or is full on the charger): the firmware's Battery Charging sensor. */
+    public static boolean batteryCharging() {
+        Intent battery = batteryStatus();
+        if (battery == null) {
+            return false;
+        }
+        int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        return status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+    }
+
+    private static Intent batteryStatus() {
+        ScreenActivity screen = screen();
+        // The battery's status is a sticky broadcast: registering for none returns the last one.
+        return screen == null ? null : screen.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
 
     @SuppressWarnings("deprecation")

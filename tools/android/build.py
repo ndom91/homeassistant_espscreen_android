@@ -14,6 +14,7 @@ the part it looked for when a Tessera release changed its shape (host.shape_erro
 - the API asks for encryption without a key: Home Assistant sets one when it adds the screen;
 - the API never restarts the program for want of a client (on the host a restart ends the process, and the app);
 - ESPHome's own mDNS records are announced through Android (the host platform has no mDNS of its own);
+- a Kiosk lock switch locks the tablet to the app, and the tablet's battery shows in the top bar;
 - the backlight's output drives the tablet's screen brightness;
 - every board is built lying down with no turn, at its panel's long side by its short side (a portrait panel that LVGL
   turns a quarter, as every 1280 x 800 board is, gives the same sizes: the looks take the long and the short side), and
@@ -60,10 +61,15 @@ EXTRA_FLAGS = ['-DUSE_MDNS_STORE_SERVICES']
 # The node name and the seven characters of the MAC suffix within ESPHome's 31.
 NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,23}')
 
-# Every minute, ESPHome's mDNS services (with their TXT records: mac, version, api_encryption_supported, ...) go to
-# Android's NsdManager, which announces them as the screen's own mDNS would; the app announces again only on a change,
-# so after the first this is a retry for an announcement Android refused.
-ANNOUNCE = r'''
+# What a tablet has that an ESP32 screen's board file would bring (ScreenActivity.java does the Android side):
+# - every minute, ESPHome's mDNS services (with their TXT records: mac, version, api_encryption_supported, ...) go to
+#   Android's NsdManager, which announces them as the screen's own mDNS would; the app announces again only on a
+#   change, so after the first this is a retry for an announcement Android refused;
+# - the Kiosk lock switch, which locks the tablet to the app (off by default: without device owner Android asks before
+#   it pins an app, and a question at every start is no kiosk);
+# - the battery, in the device classes the firmware looks for (tessera/docs/BATTERY.md), so the top bar can show it.
+#   The level's update publishes the charging state too: a template binary sensor's lambda would run on every loop.
+TABLET = r'''
 mdns:
   id: screen_mdns
 
@@ -80,6 +86,41 @@ interval:
                                   std::string(MDNS_STR_ARG(service.service_type)) + "." + MDNS_STR_ARG(service.proto),
                                   service.port.value(), txt);
           }
+
+switch:
+  - platform: template
+    id: kiosk_lock
+    name: "Kiosk lock"
+    icon: mdi:lock
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - lambda: screen_host::kiosk_lock(true);
+    turn_off_action:
+      - lambda: screen_host::kiosk_lock(false);
+
+sensor:
+  - platform: template
+    id: tablet_battery_level
+    name: "Battery Level"
+    device_class: battery
+    state_class: measurement
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      id(tablet_battery_charging).publish_state(screen_host::battery_charging());
+      int level = screen_host::battery_level();
+      return level < 0 ? NAN : static_cast<float>(level);
+
+binary_sensor:
+  - platform: template
+    id: tablet_battery_charging
+    name: "Battery Charging"
+    device_class: battery_charging
+    entity_category: diagnostic
 '''
 
 
@@ -156,7 +197,7 @@ api:
   # An ESP32 restarts when no client has come for 15 minutes; the host platform's restart ends the process, which
   # closes the app. A tablet waits for Home Assistant instead.
   reboot_timeout: 0s
-{ANNOUNCE}'''
+{TABLET}'''
 
     def config(self):
         (self.work / f'{self.name}-package.yaml').write_text(self.package())

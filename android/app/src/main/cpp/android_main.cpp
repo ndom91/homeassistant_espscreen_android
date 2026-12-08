@@ -36,22 +36,34 @@ namespace {
 
 uint8_t screen_host_mac[6];
 
-// A static method of the activity's class, called from the firmware's thread (SDL attaches it to the JVM). Every
-// local reference is let go: this thread never returns to Java, so none would be freed otherwise.
-template<typename... Args> void call_activity(const char *method, const char *signature, Args... args) {
+// A static method of the activity's class, called from the firmware's thread (SDL attaches it to the JVM) by `call`
+// (env, class, method), or `fallback` when there is none. Every local reference is let go: this thread never returns to
+// Java, so none would be freed otherwise.
+template<typename Result, typename Call>
+Result with_activity(const char *method, const char *signature, Result fallback, Call call) {
   auto *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
   auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
   if (env == nullptr || activity == nullptr)
-    return;
+    return fallback;
+  Result result = fallback;
   jclass type = env->GetObjectClass(activity);
   if (jmethodID id = env->GetStaticMethodID(type, method, signature))
-    env->CallStaticVoidMethod(type, id, args...);
+    result = call(env, type, id);
   if (env->ExceptionCheck()) {
     env->ExceptionDescribe();  // to logcat
     env->ExceptionClear();
+    result = fallback;
   }
   env->DeleteLocalRef(type);
   env->DeleteLocalRef(activity);
+  return result;
+}
+
+template<typename... Args> void call_activity(const char *method, const char *signature, Args... args) {
+  with_activity(method, signature, 0, [&](JNIEnv *env, jclass type, jmethodID id) {
+    env->CallStaticVoidMethod(type, id, args...);
+    return 0;
+  });
 }
 
 // The install's MAC address from <storage>/mac, made the first time: random, locally administered (bit 1 of the first
@@ -144,6 +156,18 @@ void backlight(float level) {
     return;
   shown = level;
   call_activity("setBacklight", "(F)V", static_cast<jfloat>(level));
+}
+
+void kiosk_lock(bool on) { call_activity("setKioskLock", "(Z)V", static_cast<jboolean>(on)); }
+
+int battery_level() {
+  return with_activity("batteryLevel", "()I", -1,
+                       [](JNIEnv *env, jclass type, jmethodID id) { return static_cast<int>(env->CallStaticIntMethod(type, id)); });
+}
+
+bool battery_charging() {
+  return with_activity("batteryCharging", "()Z", false,
+                       [](JNIEnv *env, jclass type, jmethodID id) { return env->CallStaticBooleanMethod(type, id) == JNI_TRUE; });
 }
 
 }  // namespace screen_host

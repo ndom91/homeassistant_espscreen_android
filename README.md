@@ -41,12 +41,44 @@ half, then open **This screen**.
 
 ## 3. Make it a wall screen
 
-- **Keep it charging.** The app keeps the screen on while it is in front.
+Out of the box, the app:
+
+- **keeps the screen on** while it is in front. Android's own screen timeout never applies; only Tessera's standby
+  settings dim it. Standby at 0% is the dimmest the tablet allows. The screen stays on, so a touch still wakes it, as on
+  an ESP32 screen;
+- **shows in front of the lock screen** and turns the screen on when it starts. A lock without a PIN goes away by
+  itself; a PIN or pattern asks once after a reboot (Android's rule) unless you use the full kiosk below;
+- **hides the system bars**, and hides them again after a swipe brings them back;
+- **shows the tablet's battery**: Tessera offers **Add > Battery** for the top bar, and Home Assistant gets
+  **Battery Level** and **Battery Charging** sensors for automations.
+
+Then:
+
+- **Keep it charging.**
 - **Start on boot:** press the tablet's Home button and choose **Tessera Screen** as the home app, **Always**. After a
-  power cut the tablet starts straight into it.
+  power cut the tablet starts straight into it. If another kiosk app (such as Fully Kiosk Browser) is the home app or a
+  device admin, turn its kiosk mode off first.
 - **Brightness, standby and night mode** are on the tablet's settings page (hold the title bar) and in Tessera's
-  **Screen settings**, as for any screen. They set the tablet's own screen brightness.
+  **Screen settings**, as for any screen.
 - **Several tablets:** install the same APK on each. Every install names itself with its own six characters.
+
+### Kiosk lock
+
+The tablet's ESPHome device in Home Assistant has a **Kiosk lock** switch (off at first). On, it locks the tablet to the
+app: Home and Recents no longer leave it. Off, the tablet is an ordinary tablet again, for maintenance. It keeps its
+state across restarts.
+
+- **As it is,** Android asks once to pin the app ("App is pinned"), and a deliberate gesture can still unpin it.
+- **As a full kiosk,** make the app the tablet's device owner, once, from a computer with `adb`:
+
+  ```bash
+  adb shell dpm set-device-owner dev.tessera.screen/.KioskAdmin
+  ```
+
+  Then Kiosk lock pins the app without asking, keeps the status bar and the lock screen (PIN included) away, and keeps
+  the screen awake while the tablet is plugged in, even outside the app. Android allows this only while no account is
+  signed in on the tablet: remove the Google and Samsung accounts under **Settings > Accounts** first. Removing a device
+  owner again means resetting the tablet, so try the plain Kiosk lock first.
 
 ## Updating
 
@@ -59,6 +91,8 @@ firmware **Update** for the tablet, skip it: the app is updated with a new APK i
   port 6053 (a guest network or a firewall between them).
 - **"Waiting for Tessera"** stays: the tablet is added, but no layout came. Check that the screen is listed in Tessera
   and has tiles, then save it once.
+- **Stuck in the app with Kiosk lock on:** turn the switch off in Home Assistant. Without device owner, a held swipe up
+  (or Back and Recents together, by the tablet's navigation) also unpins it.
 - **A new device** appears in Home Assistant after you cleared the app's data or reinstalled it: that tablet has a new
   name and key. Remove the old entry and add the new one.
 - **The log:** `adb logcat -s tessera` from a computer shows what the firmware does.

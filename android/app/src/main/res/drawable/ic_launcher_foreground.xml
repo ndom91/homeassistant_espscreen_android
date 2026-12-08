@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tessera's mark (tessera/docs/images/tessera-mark.svg) in the safe zone of an adaptive icon's 108 dp canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="24" android:translateY="24">
+        <path android:fillColor="#FFC107" android:pathData="M15,4h21a11,11 0 0 1 11,11v21a11,11 0 0 1 -11,11h-21a11,11 0 0 1 -11,-11v-21a11,11 0 0 1 11,-11z" />
+        <path android:fillColor="#009FE3" android:pathData="M63,4h22a11,11 0 0 1 11,11v36a11,11 0 0 1 -11,11H73c-7,0 -8,-7 -13,-10 -5,-3 -8,-5 -8,-12V15A11,11 0 0 1 63,4Z" />
+        <path android:fillColor="#926BC7" android:pathData="M15,52h30c10,0 17,7 17,17v16a11,11 0 0 1 -11,11H15A11,11 0 0 1 4,85V63a11,11 0 0 1 11,-11Z" />
+        <path android:fillColor="#4CAF50" android:pathData="M77,67h9a10,10 0 0 1 10,10v9a10,10 0 0 1 -10,10h-9a10,10 0 0 1 -10,-10v-9a10,10 0 0 1 10,-10z" />
+    </group>
+</vector>
