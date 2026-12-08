@@ -1,128 +1,136 @@
-# An Android tablet as a screen
+# How the Android app works
 
-An Android tablet can run the screen firmware itself, as an app. It joins Home Assistant through the ESPHome
-integration and ESP Screen Manager lists it like any other screen: the same tiles, pages, settings page and cards,
-drawn by the same C++ and LVGL as on an ESP32. The add-on needs no change for it. This is experimental.
+The app is the Tessera screen firmware itself, built as an ESPHome host program and run inside SDL's Android shell. Home
+Assistant adds it through the ESPHome integration and ESP Screen Manager lists it like any other screen: the same tiles,
+pages, settings page and cards, drawn by the same C++ and LVGL as on an ESP32, with no change to the add-on. Installing
+and setting it up: [the README](../README.md).
 
-## Using it
+## The layout of this repository
 
-1. Install the APK of the size closest to the tablet's screen (below) and start **Tessera Screen**. It shows the
-   firmware's boot screen, "Waiting for Home Assistant".
-2. Home Assistant finds it on its own: **Settings > Devices & services** lists a discovered ESPHome device named
-   `tessera-tablet-` and six characters. Add it. It asks for no key: Home Assistant makes one, gives it to the tablet,
-   and from then on the two speak only encrypted.
-3. ESP Screen Manager lists the tablet within a few seconds, as a screen of the board its APK was built from. Give it
-   tiles as any other screen.
+- `tessera/`: Tessera, a git submodule pinned to a Tessera release (a `screens-v*` tag). Nothing in it is changed.
+- `tools/android/build.py`: the build, from a board key to an APK.
+- `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and `screen_host.h`;
+  `app/src/main/java/dev/tessera/screen/ScreenActivity.java` keeps the screen on and full screen, and answers the
+  firmware's calls.
+- `.github/workflows/android.yml` builds the APKs; `upstream.yml` follows Tessera's releases (below).
 
-Not discovered (a network that drops mDNS, the Android emulator)? **Add integration > ESPHome**, the tablet's IP address
-(on its settings page: hold the title bar, then **This screen**) and port 6053.
+`build.py` also works from inside Tessera's own tree (with `tools/android/` and `android/` copied in), so the app could
+move into Tessera itself unchanged.
 
-Each tablet has a name of its own: the app makes a MAC address on its first start, and the node name and the name in
-Home Assistant end in its last six characters (`tessera-tablet-e5361e`, "Tablet e5361e"). One APK serves any number of
-tablets. Clearing the app's data makes a new MAC address and a new name, and Home Assistant then sees a new device; its
-key goes with the data, so the tablet is added again.
+## From a board to an APK
 
-### Which APK
+Tessera already builds its firmware as an ESPHome host program for its renders (`tessera/tools/render/host.py`): the
+board's include tree with the ESP32 hardware taken out, and an SDL display and touchscreen in its place.
+`tools/android/build.py` takes that host build and makes it a screen:
 
-The app draws the picture of the board it was built from and scales it to the tablet's screen, with bars where the
-shapes differ. ESP Screen Manager gives it that board's grid and sizes. Pick the board of the same resolution:
-
-| Tablet screen | Board | |
-|---|---|---|
-| 1280 x 800 | `jc8012p4a1` | most 10 inch tablets |
-| 1280 x 720 | `wavesharep47` | |
-| 1024 x 600 | `crowpanel101` | most 7 inch tablets |
-| 800 x 480 | `sunton8048s070` | |
-
-A higher resolution of the same shape (1920 x 1200, 2560 x 1600) shows the 1280 x 800 picture scaled up.
-
-### On the tablet
-
-- The app keeps the screen on, full screen, and lies down (either way round, by the tablet's sensor).
-- The firmware's brightness, standby and night settings set the tablet's screen brightness. Standby at 0% is the
-  dimmest the tablet allows: the screen stays on, so a touch still wakes it.
-- **Restart** on the settings page, a factory reset or a setting that needs a restart starts the app again.
-- `adb logcat -s tessera` shows the firmware's log.
-- The app can be the tablet's home app (Android asks which one to use when Home is pressed), so the tablet starts on
-  it after a reboot.
-
-## How it works
-
-The firmware already builds as an ESPHome host program for the renders (`tools/render/host.py`): the board's include
-tree with the ESP32 hardware taken out, and an SDL display and touchscreen in its place. `tools/android/build.py` takes
-that host build and packs it into an Android app:
-
-1. It writes the host mirror of a board's chain with `host.Build`, then changes what only a render needs:
+1. It writes the host mirror of a board's chain with `host.Build`, then changes what only a render needs. Each change
+   looks for one exact piece of Tessera's files and stops the build, naming the piece, when a Tessera release changed it
+   (`host.shape_error`), so a change upstream fails loudly instead of building a broken app:
    - the display is shown, not headless;
    - the clock is Home Assistant's, as on a screen;
    - the IP address sensor reports the tablet's address instead of the render's fixed 127.0.0.1;
+   - the Device name sensor reports the name the program runs under (below), which the add-on calls the screen's
+     actions by (`esphome.<node>_screen_message`);
    - the API carries none of the render harness's actions (one of them writes files);
    - the API asks for encryption without a key (`encryption: {}`): it takes a connection without one until Home
      Assistant sets a key, then keeps it in the app's storage and speaks only encrypted;
    - the API never restarts the program for want of a client. An ESP32 restarts after 15 minutes without one;
-   - the node name ends in the MAC address (`name_add_mac_suffix`), and the Device name sensor reports that name, which
-     the add-on calls the screen's actions by (`esphome.<node>_screen_message`), instead of the build's name without it;
+   - the node name ends in the MAC address (`name_add_mac_suffix`);
    - the mDNS component keeps the services it compiles, and a minute's interval hands them to the app (below);
    - the backlight's output (the output of the light `back_light`) writes the tablet's brightness instead of nothing;
-   - a board whose panel is portrait and turned a quarter by LVGL (every 1280 x 800 board) is built lying down at
-     1280 x 800 with no turn. The looks take the long and the short side of the panel, so every size stays the same.
-2. ESPHome writes the C++ (`esphome compile --only-generate`). PlatformIO is not used: its registry serves downloads to
-   PlatformIO alone. The libraries of the generated `platformio.ini` (LVGL, ArduinoJson, and noise-c and libsodium for
-   the encryption) are cloned from their git repositories with their submodules, prepared as their package is
-   (libsodium's patches), and built from their own `library.json` as PlatformIO builds them: its source folder and
-   source filter, its include folders on every path, its own flags, and an archive, so the linker takes only the
-   objects in use. `firmware.cmake` lists all of it.
-3. `android/app/src/main/cpp/CMakeLists.txt` compiles it with the NDK into `libmain.so`. Gradle packs it with SDL2
-   (the same release for the native library and its Java side, `SDLActivity`).
-4. `android_main.cpp` is SDL's entry point. It points the host platform's preferences at the app's storage, makes or
-   reads the install's MAC address, copies ESPHome's log from stdout to logcat, keeps SDL's loop running while the
-   activity is paused, and starts the host platform's own `main()`. What the host platform cannot do on a tablet goes
-   to the activity (`ScreenActivity.java`) through JNI:
-   - **mDNS.** The host platform announces nothing. ESPHome's mDNS component still compiles the services a screen
-     announces, with their TXT records (`mac`, `version`, `api_encryption_supported`, `project_name`, ...); the app
-     announces them through Android's `NsdManager`, again only when one changes. Home Assistant discovers the tablet by
-     them, and follows it to a new IP address.
-   - **The backlight.** The output's level, 0 to 1 and gamma corrected as for a PWM backlight, becomes the window's
-     `screenBrightness`.
-   - **A restart.** The host platform's `arch_restart()` ends the process, which closes the app. CMakeLists.txt renames
-     it in `hal.cpp`, and the one in `android_main.cpp` has the activity start the app again in a new task before the
-     process ends.
-5. `screen_host.h` is included before every C++ source, on Android and on the desktop. Its `lan_address()` is what the
-   IP address sensor reports: the source address of the default route, found by connecting a UDP socket towards an
-   address of the documentation range (RFC 5737), which sends nothing. On Android it also:
-   - replaces the host platform's MAC address, a constant of the build that is the same for every host program, with
-     the install's own;
-   - makes `settimeofday` fail with `EPERM`. Android's seccomp filter kills an app that sets the clock, and ESPHome
-     calls it whenever Home Assistant sends the time. Android keeps its own clock right, and ESPHome logs the failure
-     and keeps the time zone Home Assistant sent;
-   - supplies `pthread_getname_np` below Android 8.
+     a board without one stops the build unless `--no-backlight` is given;
+   - every board is built lying down with no turn, at its panel's long side by its short side: a portrait panel that
+     LVGL turns a quarter (every 1280 x 800 board) gives the same sizes, since the looks take the long and the short
+     side. The touchscreen's transform (`swap_xy`, `mirror_x`, `mirror_y`) is reset: SDL reports the window's own
+     coordinates.
+2. ESPHome writes the C++ (`compile --only-generate`) in the same Python process, and its native host build (ESPHome
+   2026.11 and later, no PlatformIO) then gives what it would compile it with: the C and C++ flags, and each library
+   (LVGL, ArduinoJson, and noise-c and libsodium for the encryption) with its sources, include folders, own flags and
+   whether it links as an archive. ESPHome downloads the libraries itself. `build.py` leaves out the flags that name the
+   machine's own SDL2, and writes the rest to `firmware.cmake`. These are ESPHome's internal functions
+   (`esphome.build_gen.host`); `build.py` says so plainly when an ESPHome release renames them.
+3. `android/app/src/main/cpp/CMakeLists.txt` compiles it with the NDK into `libmain.so`, each library as ESPHome builds
+   it, and Gradle packs it with SDL2 (the same release for the native library and its Java side, `SDLActivity`).
 
 ESPHome's SDL display scales its picture to the window (`SDL_RenderSetLogicalSize`) and SDL turns touches into the
 pointer it reads, so touch lands where the finger is at any resolution.
 
+## What the app adds to the host platform
+
+`android_main.cpp` is SDL's entry point. It points the host platform's preferences at the app's storage, copies
+ESPHome's log from stdout to logcat, keeps SDL's loop running while the activity is paused, and starts the host
+platform's own `main()`.
+
+Three of the host platform's functions are replaced: `CMakeLists.txt` renames each in its own file, and
+`android_main.cpp` has the one Android needs. Should ESPHome move one to another file, the link fails on a duplicate
+symbol instead of the app quietly losing it.
+
+- `main()` (`host/core.cpp`) runs the firmware; SDL calls `SDL_main`, which calls it under its new name.
+- `get_mac_address_raw()` (`host/helpers.cpp`) returns the install's MAC address. The host platform's is fixed in the
+  build and the same for every host program, and Home Assistant tells ESPHome devices apart by it. The app makes six
+  random bytes on its first start, locally administered and unicast, and keeps them in its storage as `mac` (written
+  to a temporary file and renamed, so half a file never gives the tablet a new name). They stay when the app restarts
+  or is updated. Clearing the app's data makes a new one, and Home Assistant then sees a new device.
+- `arch_restart()` (`host/hal.cpp`) ends the process, which closes the app. The app's own has the activity start the
+  app again in a new task and end the process; Android starts no activity for an app in the background, so a restart
+  asked for then waits until the app is in front. Should the activity not answer within ten seconds, the host
+  platform's restart ends the process at least.
+
+What the host platform cannot do on a tablet goes to the activity (`ScreenActivity.java`) through JNI:
+
+- **mDNS.** The host platform announces nothing. ESPHome's mDNS component still compiles the services a screen
+  announces, with their TXT records (`mac`, `version`, `api_encryption_supported`, `project_name`, ...); the app
+  announces them through Android's `NsdManager`, again only when one changes. Home Assistant discovers the tablet by
+  them, and follows it to a new IP address.
+- **The backlight.** The output's level, 0 to 1 and gamma corrected as for a PWM backlight, becomes the window's
+  `screenBrightness`.
+- **Wi-Fi.** A Wi-Fi lock in low-latency mode keeps Wi-Fi out of power saving while the app runs, as Tessera's ESP32
+  screens keep theirs, so Home Assistant's messages do not wait for the access point's next beacon.
+
+`screen_host.h` is included before every C++ source, on Android and on the desktop. Its `lan_address()` is what the IP
+address sensor reports: the source address of the default route, found by connecting a UDP socket towards an address
+of the documentation range (RFC 5737), which sends nothing. On Android it also covers what Android forbids or lacks:
+
+- `settimeofday` and `clock_settime` fail with `EPERM`. Android's seccomp filter kills an app that sets the clock, and
+  ESPHome sets it whenever Home Assistant sends the time. Android keeps its own clock right, and ESPHome logs the
+  failure and keeps the time zone Home Assistant sent;
+- the terminal flags `<termios.h>` defines as macros (bionic's `<sys/ioctl.h>` brings them) are undefined, since
+  Tessera has names of its own among them (`ECHO`);
+- `getifaddrs` is looked up while the app runs below Android 7, where the NDK hides it (ESPHome uses it only to pick an
+  interface for IPv6 multicast);
+- `pthread_getname_np` is supplied below Android 8.
+
 ## Building
 
-You need the Android SDK with NDK 28.2 and CMake 3.31, a JDK 17, git, ESPHome in a Python environment (the version of
-`screen_manager/Dockerfile`), and SDL2's development files (`brew install sdl2`, `apt install libsdl2-dev`): ESPHome's
-SDL display asks `sdl2-config` while it checks the configuration, also for the Android build, which leaves its flags out.
+The README has the commands. You need the Android SDK with NDK 28.2 and CMake 3.31, a JDK 17, ESPHome in a Python
+environment (the version of `tessera/screen_manager/Dockerfile`), and SDL2's development files: ESPHome's SDL display asks
+`sdl2-config` while it checks the configuration, also for the Android build, which leaves its flags out.
 
-```bash
-python3 -m venv .esphome/venv && .esphome/venv/bin/pip install 'esphome==2026.9.0'
-.esphome/venv/bin/python tools/android/build.py                         # jc8012p4a1, a debug APK
-.esphome/venv/bin/python tools/android/build.py crowpanel101 --release  # 1024 x 600, release
-.esphome/venv/bin/python tools/android/build.py --host                  # a desktop program of the same sources
-```
+`build.py` options: a board key (`jc8012p4a1` by default), `--name` and `--friendly` for the name before the MAC suffix
+(`tessera-tablet`, "Tablet"), `--release`, `--abis` (`arm64-v8a,armeabi-v7a` by default), `--version-code`,
+`--generate-only` (only the C++ and `firmware.cmake`), and `--host`, which builds the same sources for the desktop with
+CMake and SDL2, to check them without a device. The APK is
+`android/app/build/outputs/apk/<debug|release>/app-<debug|release>.apk`. Everything the tool writes lives under
+`.esphome/android/`.
 
-`--name` and `--friendly` set the name before the MAC suffix (`tessera-tablet`, "Tablet"). The APK is
-`android/app/build/outputs/apk/<debug|release>/app-<debug|release>.apk`, for `arm64-v8a` and `armeabi-v7a` (older
-tablets are often 32-bit). A release is signed with the key `android/app/build.gradle` reads from `TESSERA_KEYSTORE`,
-`TESSERA_KEYSTORE_PASSWORD`, `TESSERA_KEY_ALIAS` and `TESSERA_KEY_PASSWORD`, else with the debug key; an update installs
-over an earlier APK only with the same key. Everything the tool writes lives under `.esphome/android/`. `--host` builds
-the same sources for the desktop with CMake and SDL2, to check them without a device.
+A release is signed with the key `android/app/build.gradle` reads from `TESSERA_KEYSTORE`, `TESSERA_KEYSTORE_PASSWORD`,
+`TESSERA_KEY_ALIAS` and `TESSERA_KEY_PASSWORD`, else with the debug key; an update installs over an earlier APK only
+with the same key. CI reads the keystore from the secret `TESSERA_KEYSTORE_BASE64`.
 
 On the Android emulator the API is on the emulator's own network: `adb forward tcp:16053 tcp:6053` brings it to the
 computer's loopback, and Home Assistant on another machine needs a relay from the computer's LAN address to that port.
 The emulator's mDNS does not reach the LAN.
+
+## Following Tessera
+
+`upstream.yml` runs every six hours. When Tessera's latest release is not the one `tessera/` is on, it moves `tessera/`
+to it on a branch (`tessera/screens-vX.Y.Z`), builds the APKs from that branch with `android.yml`, and only when they
+build moves `main` there. When the release's firmware (`SCREEN_FIRMWARE_VERSION` in Tessera's `packages/core.yaml`)
+has no Android release yet, the build publishes one, `android-v<firmware>`. A Tessera release that changes only the
+add-on moves `tessera/` without a release. Changes to Tessera's main branch between its releases are not followed.
+
+When a Tessera release breaks the build, the workflow fails with the piece of Tessera that changed, the branch stays for
+a fix, and `main` stays on the last release that built.
 
 ## What it does not do yet
 
@@ -130,10 +138,6 @@ The emulator's mDNS does not reach the LAN.
   new APK.
 - **Audio, the camera and the microphone** are left out, as in every host build.
 - **The tablet's own screen timeout** stays off while the app is in front; the firmware's standby dims it instead.
-
-## Files
-
-- `tools/android/build.py`: the build, from a board key to an APK.
-- `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and
-  `screen_host.h`; `app/src/main/java/dev/tessera/screen/ScreenActivity.java` keeps the screen on and full screen, and
-  answers the firmware's calls.
+- **Very short taps can be missed.** ESPHome's SDL touchscreen reads the pointer every 20 ms, and a tap shorter than
+  that may fall between two reads. A finger normally presses longer.
+- **High-resolution tablets** (2560 x 1600) scale the board's picture in software on every frame; not measured yet.

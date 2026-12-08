@@ -1,6 +1,6 @@
 // What the ESPHome host platform lacks to be a screen on a general-purpose computer: its address on the network, and
-// on Android its own MAC address, its mDNS announcement, its backlight, and the calls Android forbids or older releases
-// lack. Force-included into every C++ source of the firmware by CMakeLists.txt, so the code ESPHome generates stays as
+// on Android its mDNS announcement, its backlight, and the calls Android forbids or older releases lack (the MAC address
+// and the restart are android_main.cpp's). Force-included into every C++ source of the firmware by CMakeLists.txt, so the code ESPHome generates stays as
 // it writes it (docs/ANDROID.md).
 #pragma once
 
@@ -53,18 +53,18 @@ inline std::string lan_address() {
 
 #ifdef __ANDROID__
 #include <pthread.h>
+#include <sys/ioctl.h>
 #include <sys/time.h>
+#include <termios.h>
+#include <time.h>
+
+// Bionic's <sys/ioctl.h>, which ESPHome's socket headers include, brings the terminal flags of <termios.h> as macros,
+// and Tessera has names of its own among them (module_call.cpp's ECHO). Included here first, their include guards keep
+// later includes from defining them again; nothing in the firmware drives a terminal.
+#undef ECHO
 
 #include <cerrno>
 #include <cstddef>
-
-// The host platform's MAC is a constant of the build (`host: mac_address:`), the same for every host program unless
-// set, and Home Assistant tells ESPHome devices apart by it. On Android each install makes its own on first start
-// (android_main.cpp) before the firmware runs, and the host platform's get_mac_address_raw() reads these bytes.
-extern uint8_t screen_host_mac[6];
-#undef USE_ESPHOME_HOST_MAC_ADDRESS
-#define USE_ESPHOME_HOST_MAC_ADDRESS \
-  { screen_host_mac[0], screen_host_mac[1], screen_host_mac[2], screen_host_mac[3], screen_host_mac[4], screen_host_mac[5] }
 
 // Android's seccomp filter kills an app that calls settimeofday (SIGSYS, arm64 system call 170), and ESPHome's
 // RealTimeClock calls it whenever Home Assistant sends the time. Android keeps its own clock right, so the call fails
@@ -74,6 +74,36 @@ inline int screen_host_settimeofday(const struct timeval *, const struct timezon
   return -1;
 }
 #define settimeofday screen_host_settimeofday
+// The same for clock_settime, which ESPHome's clock already uses on another platform (Zephyr).
+inline int screen_host_clock_settime(clockid_t, const struct timespec *) {
+  errno = EPERM;
+  return -1;
+}
+#define clock_settime screen_host_clock_settime
+
+#if __ANDROID_API__ < 24
+#include <dlfcn.h>
+#include <ifaddrs.h>
+// Bionic has getifaddrs from Android 7 (API 24). ESPHome's sockets ask it only to pick an interface for IPv6 multicast;
+// on Android 7 and later the real one is found while the app runs, below it the call fails and none is picked.
+inline int screen_host_getifaddrs(struct ifaddrs **list) {
+  using Fn = int (*)(struct ifaddrs **);
+  static const Fn found = reinterpret_cast<Fn>(dlsym(RTLD_DEFAULT, "getifaddrs"));
+  if (found != nullptr)
+    return found(list);
+  *list = nullptr;
+  errno = ENOSYS;
+  return -1;
+}
+inline void screen_host_freeifaddrs(struct ifaddrs *list) {
+  using Fn = void (*)(struct ifaddrs *);
+  static const Fn found = reinterpret_cast<Fn>(dlsym(RTLD_DEFAULT, "freeifaddrs"));
+  if (found != nullptr && list != nullptr)
+    found(list);
+}
+#define getifaddrs screen_host_getifaddrs
+#define freeifaddrs screen_host_freeifaddrs
+#endif
 
 #if __ANDROID_API__ < 26
 // Bionic has pthread_getname_np from Android 8 (API 26). The logger only asks it for the name of a thread other than

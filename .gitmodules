@@ -1,0 +1,3 @@
+[submodule "tessera"]
+	path = tessera
+	url = https://github.com/MaxGramser/homeassistant_espscreen.git

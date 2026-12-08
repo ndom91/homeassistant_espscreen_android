@@ -4,8 +4,10 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
@@ -17,6 +19,8 @@ import org.libsdl.app.SDLActivity;
  * The screen: SDL's activity, whose native side (libmain.so) is the screen firmware. Kept on and full screen, as a
  * screen on a wall is. The firmware calls the static methods below from its own thread (android_main.cpp) for what the
  * ESPHome host platform cannot do on a tablet: announce itself over mDNS, set the screen's brightness, and restart.
+ * Wi-Fi stays out of power saving while the app runs, as on Tessera's ESP32 screens, so Home Assistant's messages and
+ * a finger's actions do not wait for the access point's next beacon.
  */
 public class ScreenActivity extends SDLActivity {
     private static final String TAG = "tessera";
@@ -24,6 +28,9 @@ public class ScreenActivity extends SDLActivity {
     private NsdManager.RegistrationListener registration;
     private String announced;
     private float brightness = -1f;
+    private WifiManager.WifiLock wifiLock;
+    private boolean resumed;
+    private boolean restartPending;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,11 +41,37 @@ public class ScreenActivity extends SDLActivity {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
         hideSystemBars();
+        WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+        if (wifi != null) {
+            int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+            wifiLock = wifi.createWifiLock(mode, TAG);
+            wifiLock.setReferenceCounted(false);
+            wifiLock.acquire();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (restartPending) {
+            relaunch();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         withdraw();
+        if (wifiLock != null) {
+            wifiLock.release();
+        }
         super.onDestroy();
     }
 
@@ -145,21 +178,31 @@ public class ScreenActivity extends SDLActivity {
 
     /**
      * The firmware restarts (its Restart button, a factory reset, a setting that needs one): start the app again in a new
-     * task and end this process, as a screen would reboot.
+     * task and end this process, as a screen would reboot. Android starts no activity for an app in the background
+     * (Android 10 and later), so a restart asked for then waits until the app is in front again.
      */
     public static void restart() {
         ScreenActivity screen = screen();
         if (screen == null) {
-            Runtime.getRuntime().exit(0);
+            Process.killProcess(Process.myPid());
             return;
         }
         screen.runOnUiThread(() -> {
-            Log.i(TAG, "restarting");
-            screen.withdraw();
-            Intent again = Intent.makeRestartActivityTask(new ComponentName(screen, ScreenActivity.class));
-            screen.startActivity(again);
-            Runtime.getRuntime().exit(0);
+            if (screen.resumed) {
+                screen.relaunch();
+            } else {
+                Log.i(TAG, "restart waits until the app is in front");
+                screen.restartPending = true;
+            }
         });
+    }
+
+    private void relaunch() {
+        Log.i(TAG, "restarting");
+        withdraw();
+        startActivity(Intent.makeRestartActivityTask(new ComponentName(this, ScreenActivity.class)));
+        // Not Runtime.exit: that runs the native side's static destructors while the firmware's thread still runs.
+        Process.killProcess(Process.myPid());
     }
 
     @SuppressWarnings("deprecation")

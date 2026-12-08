@@ -1,0 +1,83 @@
+# Follows Tessera's releases: when upstream publishes a release (a screens-v* tag), tessera/ moves to it on a branch,
+# the APKs are built from it (android.yml), and only then does main move. An Android release is published when the
+# Tessera release brings a firmware version this repository has not released yet; a release that changes only the
+# add-on moves tessera/ without one. Changes to upstream's main between its releases are not followed.
+#
+# A Tessera release that the Android build no longer fits fails here, with what changed (tools/android/build.py), and
+# main stays on the last release that built.
+name: Follow Tessera releases
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: follow-tessera
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: MaxGramser/homeassistant_espscreen
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      branch: ${{ steps.bump.outputs.branch }}
+      release: ${{ steps.bump.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Latest Tessera release
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/${UPSTREAM}/releases/latest" -q .tag_name)
+          sha=$(git ls-remote "https://github.com/${UPSTREAM}.git" "refs/tags/${tag}^{}" | cut -f1)
+          [ -n "$sha" ] || sha=$(git ls-remote "https://github.com/${UPSTREAM}.git" "refs/tags/${tag}" | cut -f1)
+          pinned=$(git rev-parse HEAD:tessera)
+          if [ "$sha" = "$pinned" ]; then
+            echo "tessera/ is already on ${tag}"
+            exit 0
+          fi
+          firmware=$(curl -fsSL "https://raw.githubusercontent.com/${UPSTREAM}/${sha}/packages/core.yaml" \
+            | sed -n 's/^  SCREEN_FIRMWARE_VERSION: "\(.*\)"$/\1/p')
+          release=false
+          gh release view "android-v${firmware}" > /dev/null 2>&1 || release=true
+          echo "Tessera ${tag} (firmware ${firmware}); release: ${release}"
+          branch="tessera/${tag}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git update-index --cacheinfo "160000,${sha},tessera"
+          git commit -m "tessera/ on Tessera ${tag} (firmware ${firmware})"
+          git push --force origin "$branch"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.branch != ''
+    uses: ./.github/workflows/android.yml
+    with:
+      ref: ${{ needs.check.outputs.branch }}
+      release: ${{ needs.check.outputs.release == 'true' }}
+    secrets: inherit
+    permissions:
+      contents: write
+
+  land:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.branch }}
+          fetch-depth: 0
+      - name: Move main to the release that built
+        run: |
+          git push origin "HEAD:refs/heads/main"
+          git push origin --delete "${{ needs.check.outputs.branch }}"

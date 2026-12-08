@@ -1,8 +1,8 @@
 # The screen firmware as ESPHome generated it for the host platform (tools/android/build.py), with its libraries.
 # On Android this is libmain.so, which SDL's Java shell loads and starts through SDL_main (android_main.cpp).
 # On a desktop (tools/android/build.py --host) it is a program of the same sources, to check them without a device.
-cmake_minimum_required(VERSION 3.22)
-project(tessera_screen C CXX)
+cmake_minimum_required(VERSION 3.24)  # $<LINK_GROUP>
+project(tessera_screen C CXX ASM)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 if(NOT FIRMWARE_CMAKE)
@@ -10,18 +10,18 @@ if(NOT FIRMWARE_CMAKE)
 endif()
 include(${FIRMWARE_CMAKE})
 
-# PlatformIO gives a -std=gnu++ flag to C++ only; every other flag of the program goes to C and C++ alike.
+# ESPHome's host build gives C (and its assembly) and C++ flags of their own (build.py writes them as it reads them).
 set(FLAGS)
-foreach(flag ${FIRMWARE_FLAGS})
-  if(flag MATCHES "^-std=(gnu|c)\\+\\+" OR flag STREQUAL "-fno-exceptions")
-    list(APPEND FLAGS "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
-  else()
-    list(APPEND FLAGS "${flag}")
-  endif()
+foreach(flag ${FIRMWARE_C_FLAGS})
+  list(APPEND FLAGS "$<$<COMPILE_LANGUAGE:C,ASM>:${flag}>")
+endforeach()
+foreach(flag ${FIRMWARE_CXX_FLAGS})
+  list(APPEND FLAGS "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
 endforeach()
 
-# As PlatformIO builds a library: the program's flags and its own, every library's include folders on every path, and an
-# archive (a static library) unless it says libArchive: false, so the linker takes only the objects in use.
+# As ESPHome's host build builds a library: the program's flags and its own, every library's include folders on every
+# path, and an archive (a static library) unless it says otherwise (libArchive: false), so the linker takes only the
+# objects in use.
 set(LIBRARY_INCLUDES)
 foreach(library ${FIRMWARE_LIBRARIES})
   list(APPEND LIBRARY_INCLUDES ${LIBRARY_${library}_INCLUDES})
@@ -52,13 +52,17 @@ if(ANDROID)
   add_subdirectory(${SDL_DIR} SDL2)
   add_library(main SHARED ${FIRMWARE_SOURCES} android_main.cpp)
   set(TARGET main)
-  # The host platform's own main() runs the firmware; SDL's shell calls SDL_main, which calls it under this name. Its
-  # arch_restart() ends the process, which on Android closes the app; android_main.cpp has the one that relaunches it.
+  # The host platform's functions android_main.cpp replaces, renamed in their own file: main() runs the firmware and
+  # SDL's shell calls SDL_main, which calls it under the new name; arch_restart() ends the process, which on Android
+  # closes the app; get_mac_address_raw() returns one MAC fixed in the build for every host program. Should ESPHome
+  # move one to another file, the link fails on a duplicate symbol instead of a tablet quietly losing it.
   set_source_files_properties(${FIRMWARE_SRC}/esphome/components/host/core.cpp PROPERTIES
                               COMPILE_DEFINITIONS "main=esphome_host_main")
   set_source_files_properties(${FIRMWARE_SRC}/esphome/components/host/hal.cpp PROPERTIES
                               COMPILE_DEFINITIONS "arch_restart=esphome_host_arch_restart")
-  target_link_libraries(main PRIVATE SDL2 log android)
+  set_source_files_properties(${FIRMWARE_SRC}/esphome/components/host/helpers.cpp PROPERTIES
+                              COMPILE_DEFINITIONS "get_mac_address_raw=esphome_host_get_mac_address_raw")
+  target_link_libraries(main PRIVATE SDL2 log android dl)
 else()
   find_package(SDL2 REQUIRED CONFIG)
   add_executable(tessera_screen ${FIRMWARE_SOURCES})

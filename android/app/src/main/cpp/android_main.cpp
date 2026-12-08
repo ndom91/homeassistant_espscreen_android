@@ -7,7 +7,8 @@
 //   (adb logcat -s tessera).
 // - SDL stops its event loop while the activity is paused. A screen keeps answering Home Assistant then, so the
 //   loop must not block on pause.
-// - Each install has a MAC address of its own (screen_host.h), made on first start and kept in the app's storage.
+// - Each install has a MAC address of its own, made on first start and kept in the app's storage; ESPHome reads it
+//   through get_mac_address_raw(), which replaces the host platform's (a MAC fixed in the build).
 // - What the host platform cannot do on a tablet goes to the activity (ScreenActivity.java) through JNI: the mDNS
 //   announcement, the screen brightness, and a restart, which relaunches the app instead of ending it.
 #include <SDL.h>
@@ -16,20 +17,24 @@
 #include <pthread.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
 
 int esphome_host_main(int argc, char **argv);
 
-uint8_t screen_host_mac[6];
-
 namespace {
+
+uint8_t screen_host_mac[6];
 
 // A static method of the activity's class, called from the firmware's thread (SDL attaches it to the JVM). Every
 // local reference is let go: this thread never returns to Java, so none would be freed otherwise.
@@ -41,8 +46,10 @@ template<typename... Args> void call_activity(const char *method, const char *si
   jclass type = env->GetObjectClass(activity);
   if (jmethodID id = env->GetStaticMethodID(type, method, signature))
     env->CallStaticVoidMethod(type, id, args...);
-  if (env->ExceptionCheck())
+  if (env->ExceptionCheck()) {
+    env->ExceptionDescribe();  // to logcat
     env->ExceptionClear();
+  }
   env->DeleteLocalRef(type);
   env->DeleteLocalRef(activity);
 }
@@ -62,10 +69,16 @@ void load_mac(const std::string &storage) {
   for (uint8_t &byte : screen_host_mac)
     byte = static_cast<uint8_t>(random());
   screen_host_mac[0] = (screen_host_mac[0] & 0xFC) | 0x02;
-  if (FILE *f = fopen(path.c_str(), "wb")) {
-    fwrite(screen_host_mac, 1, sizeof screen_host_mac, f);
-    fclose(f);
-  }
+  // Written whole or not at all (a temporary file, synced, then renamed): half a file would give the tablet a new
+  // name at its next start, and Home Assistant a second device.
+  const std::string partial = path + ".partial";
+  FILE *f = fopen(partial.c_str(), "wb");
+  bool written = f != nullptr && fwrite(screen_host_mac, 1, sizeof screen_host_mac, f) == sizeof screen_host_mac &&
+                 fflush(f) == 0 && fsync(fileno(f)) == 0;
+  if (f != nullptr)
+    written = fclose(f) == 0 && written;
+  if (!written || rename(partial.c_str(), path.c_str()) != 0)
+    __android_log_write(ANDROID_LOG_ERROR, "tessera", "could not keep the MAC address: the next start makes a new one");
 }
 
 int log_pipe[2];
@@ -125,9 +138,9 @@ void announce(const std::string &name, const std::string &type, uint16_t port, c
 }
 
 void backlight(float level) {
-  // A fade writes the output on every loop; the window needs only the steps a person can see.
+  // A fade writes the output on every loop; the window needs only the steps a person can see, and the ends exactly.
   static float shown = -1.0f;
-  if (std::fabs(level - shown) < 0.01f && level != 0.0f && level != 1.0f)
+  if (level == shown || (std::fabs(level - shown) < 0.01f && level != 0.0f && level != 1.0f))
     return;
   shown = level;
   call_activity("setBacklight", "(F)V", static_cast<jfloat>(level));
@@ -137,13 +150,20 @@ void backlight(float level) {
 
 namespace esphome {
 
-// The host platform's restart (hal.cpp, renamed by CMakeLists.txt) ends the process, which closes the app. A screen
-// restarts when asked to (its Restart button, a factory reset, a new setting that needs one): the activity starts the
-// app again and ends this process.
+// Home Assistant tells ESPHome devices apart by their MAC address, and the node name ends in it: the install's own.
+void get_mac_address_raw(uint8_t *mac) { memcpy(mac, screen_host_mac, sizeof screen_host_mac); }
+
+void __attribute__((noreturn)) esphome_host_arch_restart();  // the host platform's own, renamed in hal.cpp by CMakeLists.txt
+
+// The host platform's restart ends the process, which closes the app. A screen restarts when asked to (its Restart
+// button, a factory reset, a new setting that needs one): the activity starts the app again and ends this process.
+// Should it not within a few seconds, the host platform's restart ends the process at least, rather than leave a
+// screen that answers nothing.
 void arch_restart() {
   call_activity("restart", "()V");
-  for (;;)
-    pause();
+  std::this_thread::sleep_for(std::chrono::seconds(10));
+  __android_log_write(ANDROID_LOG_ERROR, "tessera", "the app did not restart; ending it");
+  esphome_host_arch_restart();
 }
 
 }  // namespace esphome
