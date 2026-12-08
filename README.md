@@ -1,3 +1,9 @@
+> [!NOTE]
+> **Tessera for Android tablets.** This repository adds an Android app to [Tessera](https://github.com/MaxGramser/homeassistant_espscreen):
+> the screen firmware itself, built for Android, so a spare tablet becomes one more Tessera screen in Home Assistant.
+> Download the APK for your tablet's resolution from [Releases](../../releases) and follow [docs/ANDROID.md](docs/ANDROID.md).
+> Everything below is upstream Tessera.
+
 > [!IMPORTANT]
 > # LOOKING FOR FUNDING
 >
