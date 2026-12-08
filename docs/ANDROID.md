@@ -43,6 +43,10 @@ board's include tree with the ESP32 hardware taken out, and an SDL display and t
      `battery_charging` class, which the firmware finds as it finds a board's (`tessera/docs/BATTERY.md`). The level's
      update, once a minute, publishes the charging state too, since a template binary sensor's lambda runs on every
      loop;
+   - the settings are saved every 10 seconds instead of ESPHome's 60, and at once when the app leaves the screen
+     (`onStop` raises a flag the firmware's own thread reads every second, so the save never runs beside the firmware's
+     own writes): Android ends an app without warning far more often than an ESP32 loses power, and the host platform
+     keeps the settings, Home Assistant's API key among them, only in its file;
    - the backlight's output (the output of the light `back_light`) writes the tablet's brightness instead of nothing;
      a board without one stops the build unless `--no-backlight` is given;
    - every board is built lying down with no turn, at its panel's long side by its short side: a portrait panel that
@@ -95,8 +99,9 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
 - **The kiosk lock.** The switch calls `setKioskLock`, applied again whenever the app comes to the front (Android pins
   only an activity in front). On, the app starts lock task mode (`startLockTask`). Without device owner that is screen
   pinning: Android asks once and a gesture unpins. When the app is device owner (`KioskAdmin`, set with
-  `dpm set-device-owner`), it first allows itself lock task (`setLockTaskPackages`), so nothing asks, and disables the
-  keyguard and the status bar and sets "stay awake while plugged in". Off undoes each.
+  `dpm set-device-owner`), it allows itself lock task once and for good (`setLockTaskPackages`; taking it away makes
+  Android clear the app's task, which closed the app at every start), so nothing asks, and disables the keyguard and the
+  status bar and sets "stay awake while plugged in". Off stops lock task and undoes the rest.
 - **The battery.** `batteryLevel()` and `batteryCharging()` read Android's sticky battery broadcast.
 
 The activity itself shows in front of the lock screen and turns the screen on when it starts (`setShowWhenLocked`,
@@ -124,7 +129,9 @@ The README has the commands. You need the Android SDK with NDK 28.2 and CMake 3.
 environment (the version of `tessera/screen_manager/Dockerfile`), and SDL2's development files: ESPHome's SDL display asks
 `sdl2-config` while it checks the configuration, also for the Android build, which leaves its flags out.
 
-`build.py` options: a board key (`jc8012p4a1` by default), `--name` and `--friendly` for the name before the MAC suffix
+`build.py` options: a board key (`jc8012p4a1` by default), `--panel WIDTHxHEIGHT` with `--inch` for a tablet's own
+resolution and diagonal (the board's grid, drawn at the tablet's pixels; the density, `DISPLAY_DPI`, is the diagonal in
+pixels over the one in inches, so everything keeps its size in millimetres), `--name` and `--friendly` for the name before the MAC suffix
 (`tessera-tablet`, "Tablet"), `--release`, `--abis` (`arm64-v8a,armeabi-v7a` by default), `--version-code`,
 `--generate-only` (only the C++ and `firmware.cmake`), and `--host`, which builds the same sources for the desktop with
 CMake and SDL2, to check them without a device. The APK is

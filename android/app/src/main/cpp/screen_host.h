@@ -29,12 +29,16 @@ void kiosk_lock(bool on);
 // The tablet's battery: its level in percent (-1 when it does not say), and whether it charges.
 int battery_level();
 bool battery_charging();
+// Whether the app asked for the settings to be saved now (it left the screen, and Android may end it any moment);
+// true once per request.
+bool take_save();
 #else
 inline void announce(const std::string &, const std::string &, uint16_t, const std::vector<std::string> &) {}
 inline void backlight(float) {}
 inline void kiosk_lock(bool) {}
 inline int battery_level() { return -1; }
 inline bool battery_charging() { return false; }
+inline bool take_save() { return false; }
 #endif
 
 // The address this machine reaches its network from: a UDP socket connected towards an address of the documentation

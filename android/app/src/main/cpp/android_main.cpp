@@ -14,6 +14,8 @@
 #include <SDL.h>
 #include <android/log.h>
 #include <jni.h>
+
+#include <atomic>
 #include <pthread.h>
 #include <unistd.h>
 
@@ -35,6 +37,7 @@ int esphome_host_main(int argc, char **argv);
 namespace {
 
 uint8_t screen_host_mac[6];
+std::atomic<bool> save_wanted{false};
 
 // A static method of the activity's class, called from the firmware's thread (SDL attaches it to the JVM) by `call`
 // (env, class, method), or `fallback` when there is none. Every local reference is let go: this thread never returns to
@@ -170,7 +173,15 @@ bool battery_charging() {
                        [](JNIEnv *env, jclass type, jmethodID id) { return env->CallStaticBooleanMethod(type, id) == JNI_TRUE; });
 }
 
+bool take_save() { return save_wanted.exchange(false); }
+
 }  // namespace screen_host
+
+// ScreenActivity.onStop: the app leaves the screen. The firmware's own thread saves on its next second
+// (tools/android/build.py), so the save never runs beside the firmware's own writes to its settings.
+extern "C" JNIEXPORT void JNICALL Java_dev_tessera_screen_ScreenActivity_requestSave(JNIEnv *, jclass) {
+  save_wanted = true;
+}
 
 namespace esphome {
 

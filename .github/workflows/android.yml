@@ -43,6 +43,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # A 1920 x 1200 tablet natively (a 10.1 inch, such as the Galaxy Tab A 10.1): the 10.1 inch board's grid,
+          # drawn at the tablet's resolution and density.
+          - board: jc8012p4a1
+            size: 1920x1200
+            args: --panel 1920x1200 --inch 10.1
           - board: jc8012p4a1
             size: 1280x800
           - board: wavesharep47
@@ -114,7 +119,8 @@ jobs:
           TESSERA_KEY_ALIAS: ${{ secrets.TESSERA_KEY_ALIAS }}
           TESSERA_KEY_PASSWORD: ${{ secrets.TESSERA_KEY_PASSWORD }}
         run: |
-          .esphome/venv/bin/python tools/android/build.py ${{ matrix.board }} --release --version-code $(( $(date +%s) / 60 ))
+          .esphome/venv/bin/python tools/android/build.py ${{ matrix.board }} ${{ matrix.args }} --release \
+            --version-code $(( $(date +%s) / 60 ))
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/tessera-screen-${{ matrix.size }}.apk"
 

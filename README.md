@@ -15,12 +15,15 @@ Download the APK that matches your tablet's screen resolution from [Releases](..
 
 | Tablet screen | APK | Typical tablets |
 |---|---|---|
-| 1280 x 800 or 1920 x 1200 | `tessera-screen-1280x800.apk` | most 10 inch tablets |
+| 1920 x 1200 | `tessera-screen-1920x1200.apk` | 10 inch Full HD tablets (Samsung Galaxy Tab A 10.1 and others) |
+| 1280 x 800 | `tessera-screen-1280x800.apk` | most 10 inch tablets |
 | 1280 x 720 or 1920 x 1080 | `tessera-screen-1280x720.apk` | 16:9 tablets |
 | 1024 x 600 | `tessera-screen-1024x600.apk` | most 7 inch tablets |
 | 800 x 480 | `tessera-screen-800x480.apk` | small and older tablets |
 
-Not sure? Your resolution is in the tablet's specifications. Another shape works too, with bars at the edges.
+Not sure? Your resolution is in the tablet's specifications. The 1920 x 1200 APK draws with every pixel of such a
+tablet; the 1280 x 800 one works on it too, scaled up. Another shape works with bars at the edges. A tablet of another
+size can get an APK of its own with `--panel` and `--inch` (docs/ANDROID.md).
 
 Open the APK on the tablet and allow your browser or file manager to install apps when Android asks. From a computer,
 `adb install tessera-screen-1280x800.apk` does the same. Start **Tessera Screen**: it shows "Waiting for Home

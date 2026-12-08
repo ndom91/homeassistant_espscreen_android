@@ -79,6 +79,18 @@ public class ScreenActivity extends SDLActivity {
         super.onPause();
     }
 
+    /**
+     * Leaving the screen is the last word Android gives before it may end the app (an update, a swipe away, low
+     * memory): the firmware saves its settings now instead of at its next interval.
+     */
+    @Override
+    protected void onStop() {
+        requestSave();
+        super.onStop();
+    }
+
+    private static native void requestSave();
+
     @Override
     protected void onDestroy() {
         withdraw();
@@ -272,7 +284,11 @@ public class ScreenActivity extends SDLActivity {
         DevicePolicyManager policy = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
         if (policy != null && policy.isDeviceOwnerApp(getPackageName())) {
             ComponentName admin = new ComponentName(this, KioskAdmin.class);
-            policy.setLockTaskPackages(admin, kioskWanted ? new String[] {getPackageName()} : new String[0]);
+            // Allowed lock task for good, set once: taking it away again makes Android clear the app's task, which
+            // closed the app at every start while the switch was off. Whether it is locked is startLockTask's alone.
+            if (!policy.isLockTaskPermitted(getPackageName())) {
+                policy.setLockTaskPackages(admin, new String[] {getPackageName()});
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 policy.setKeyguardDisabled(admin, kioskWanted);
                 policy.setStatusBarDisabled(admin, kioskWanted);

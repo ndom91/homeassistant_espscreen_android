@@ -18,7 +18,10 @@ the part it looked for when a Tessera release changed its shape (host.shape_erro
 - the backlight's output drives the tablet's screen brightness;
 - every board is built lying down with no turn, at its panel's long side by its short side (a portrait panel that LVGL
   turns a quarter, as every 1280 x 800 board is, gives the same sizes: the looks take the long and the short side), and
-  the touchscreen's transform is reset, since SDL reports the window's own coordinates.
+  the touchscreen's transform is reset, since SDL reports the window's own coordinates;
+- with --panel and --inch, the board is drawn at a tablet's own resolution and density instead of the board's: the looks
+  size everything in millimetres by the density (DISPLAY_DPI), so a tile, a letter and a key keep their size on the
+  tablet's glass, drawn with all its pixels. The board still gives the grid and what the add-on knows of the screen.
 
 ESPHome writes the C++ and, for the host platform, resolves the libraries and the compiler flags itself (ESPHome 2026.11
 and later: no PlatformIO); this asks it for them in the same process and writes firmware.cmake.
@@ -26,6 +29,7 @@ android/app/src/main/cpp/CMakeLists.txt compiles everything for the NDK, and Gra
 
     .esphome/venv/bin/python tools/android/build.py                       jc8012p4a1, a debug APK
     .esphome/venv/bin/python tools/android/build.py crowpanel101 --release
+    .esphome/venv/bin/python tools/android/build.py --panel 1920x1200 --inch 10.1   a 10.1 inch 1920 x 1200 tablet
     .esphome/venv/bin/python tools/android/build.py --generate-only       only the C++ and firmware.cmake
     .esphome/venv/bin/python tools/android/build.py --host                a desktop program of the same sources
 
@@ -33,6 +37,7 @@ Run it with the Python that has ESPHome (the version of Tessera's screen_manager
 under .esphome/android/ of this checkout.
 """
 import argparse
+import math
 import os
 import re
 import shutil
@@ -68,12 +73,20 @@ NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,23}')
 # - the Kiosk lock switch, which locks the tablet to the app (off by default: without device owner Android asks before
 #   it pins an app, and a question at every start is no kiosk);
 # - the battery, in the device classes the firmware looks for (tessera/docs/BATTERY.md), so the top bar can show it.
-#   The level's update publishes the charging state too: a template binary sensor's lambda would run on every loop.
+#   The level's update publishes the charging state too: a template binary sensor's lambda would run on every loop;
+# - the settings saved every 10 s instead of ESPHome's 60, and at once when the app leaves the screen: Android ends an
+#   app without warning far more often than an ESP32 loses power, and the host platform keeps them only in its file.
 TABLET = r'''
 mdns:
   id: screen_mdns
 
+preferences:
+  flash_write_interval: 10s
+
 interval:
+  - interval: 1s
+    then:
+      - lambda: 'if (screen_host::take_save()) global_preferences->sync();'
   - interval: 60s
     startup_delay: 5s
     then:
@@ -135,9 +148,10 @@ def rewrite(text, pattern, replacement, what):
 class AndroidBuild(host.Build):
     """The host build of one board, changed into a screen: shown, with Home Assistant's clock, lying down."""
 
-    def __init__(self, item, name, friendly, backlight=True):
+    def __init__(self, item, name, friendly, backlight=True, panel=None, inch=None):
         super().__init__(item, tree=TREE, work=WORK / 'build')
         self.name, self.friendly, self.backlight = name, friendly, backlight
+        self.panel, self.inch = panel, inch  # a tablet's own glass: (width, height) lying down, its diagonal
 
     def package(self):
         super().package()  # writes the host mirror of the board's chain; its render harness text is not used
@@ -166,13 +180,17 @@ class AndroidBuild(host.Build):
         board = (self.tree / 'packages' / 'boards' / self.variant.file).read_text()
         panel = [int(re.search(rf'(?m)^  {key}: "?(\d+)"?', board)[1]) for key in ('PANEL_W', 'PANEL_H')]
         width, height = max(panel), min(panel)
+        glass = []
+        if self.panel:
+            width, height = self.panel
+            glass = [('DISPLAY_DPI', math.hypot(width, height) / self.inch)]
         hw_path = mirror_root / 'host-hw.yaml'
         hw = rewrite(hw_path.read_text(), r'^      width: \d+\n      height: \d+\n',
                      f'      width: {width}\n      height: {height}\n', 'the SDL display size of host-hw.yaml')
         hw_path.write_text(backlight_to_screen(hw, mirror_root / 'packages', self.backlight))
         lying = ''.join(f'\n  {key}: "{value}"' for key, value in
                         [('PANEL_W', width), ('PANEL_H', height), ('ROTATION_LANDSCAPE', 0), ('LVGL_ROTATION', 0)]
-                        + [(key, 'false') for key in transform])
+                        + glass + [(key, 'false') for key in transform])
         rel = f'host/{self.variant.key}'
         return f'''# Android build of {self.variant.key} (tools/android/build.py): core and board chain, hardware swapped for SDL.
 substitutions:
@@ -319,12 +337,20 @@ def main():
     parser.add_argument('--version-code', type=int, default=1, help="the app's version code: higher for every release")
     parser.add_argument('--abis', default='arm64-v8a,armeabi-v7a', help='the ABIs to build, separated by commas')
     parser.add_argument('--no-backlight', action='store_true', help='build a board that has no back_light light')
+    parser.add_argument('--panel', help="a tablet's own resolution, WIDTHxHEIGHT (with --inch): drawn at it natively")
+    parser.add_argument('--inch', type=float, help="the tablet's screen diagonal in inches, for its density")
     args = parser.parse_args()
+    panel = None
+    if args.panel or args.inch:
+        size = re.fullmatch(r'(\d{3,4})x(\d{3,4})', args.panel or '')
+        if size is None or not args.inch or args.inch <= 0:
+            raise SystemExit('--panel WIDTHxHEIGHT and --inch go together, e.g. --panel 1920x1200 --inch 10.1')
+        panel = (max(int(size[1]), int(size[2])), min(int(size[1]), int(size[2])))
     if not NAME.fullmatch(args.name):
         raise SystemExit('--name: up to 24 lowercase letters, digits and dashes')
     item = host.variant(args.board)
-    src, cflags, cxxflags, libraries = AndroidBuild(item, args.name, args.friendly,
-                                                    backlight=not args.no_backlight).generate()
+    src, cflags, cxxflags, libraries = AndroidBuild(item, args.name, args.friendly, backlight=not args.no_backlight,
+                                                    panel=panel, inch=args.inch).generate()
     cmake = firmware_cmake(src, cflags, cxxflags, libraries)
     print(f'firmware: {cmake}')
     if args.generate_only:
