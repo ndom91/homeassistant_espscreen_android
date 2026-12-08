@@ -1,13 +1,18 @@
 // The screen app: SDL2's Java shell around libmain.so, which is the screen firmware (src/main/cpp/CMakeLists.txt).
-// tools/android/build.py generates the firmware's sources and passes them here as -PfirmwareCmake, with -PsdlDir.
+// tools/android/build.py generates the firmware's sources and passes them here as -PfirmwareCmake, with -PsdlDir, and
+// the app's version as -PversionName (the firmware's) and -PversionCode (higher for every release, or Android refuses
+// the update).
 plugins {
     id 'com.android.application'
 }
 
 def firmwareCmake = project.findProperty('firmwareCmake')
 def sdlDir = project.findProperty('sdlDir')
-// arm64-v8a for the emulator and every recent tablet; -Pabis=arm64-v8a,armeabi-v7a for an older 32-bit one.
-def abis = (project.findProperty('abis') ?: 'arm64-v8a').split(',')
+// 64-bit for the emulator and every recent tablet, 32-bit for the older ones; -Pabis=arm64-v8a builds one, faster.
+def abis = (project.findProperty('abis') ?: 'arm64-v8a,armeabi-v7a').split(',')
+// A release keeps one key for good: Android installs an update only over an APK signed with the same key. Without one,
+// the debug key of the machine that builds it.
+def keystore = System.getenv('TESSERA_KEYSTORE')
 
 android {
     namespace 'dev.tessera.screen'
@@ -18,8 +23,8 @@ android {
         applicationId 'dev.tessera.screen'
         minSdk 21
         targetSdk 35
-        versionCode 1
-        versionName '0.1'
+        versionCode((project.findProperty('versionCode') ?: '1') as int)
+        versionName(project.findProperty('versionName') ?: '0.0.0')
         externalNativeBuild {
             cmake {
                 arguments "-DFIRMWARE_CMAKE=${firmwareCmake}", "-DSDL_DIR=${sdlDir}", '-DANDROID_STL=c++_static'
@@ -49,10 +54,21 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    signingConfigs {
+        if (keystore) {
+            release {
+                storeFile file(keystore)
+                storePassword System.getenv('TESSERA_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('TESSERA_KEY_ALIAS')
+                keyPassword System.getenv('TESSERA_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig keystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 

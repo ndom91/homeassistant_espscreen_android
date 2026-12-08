@@ -7,23 +7,31 @@ SDL display and touchscreen in its place) and changes what only a render needs:
 - the display is shown, not headless, and the API carries none of the render harness's actions;
 - the clock is Home Assistant's, as on a screen;
 - the IP address sensor reports the tablet's address, and each install makes its own MAC address (screen_host.h);
+- the node name ends in the install's MAC (`name_add_mac_suffix`), so one APK serves any number of tablets;
+- the API asks for encryption without a key: Home Assistant sets one when it adds the screen;
 - the API never restarts the program for want of a client (on the host a restart ends the process, and the app);
+- ESPHome's own mDNS records are announced through Android (the host platform has no mDNS of its own);
+- the backlight's output drives the tablet's screen brightness;
 - a board whose panel is portrait and turned a quarter by LVGL (every 1280 x 800 board) is built lying down at
   1280 x 800 with no turn, which gives the same sizes (the looks take the long and the short side, not the width).
 
-ESPHome writes the C++ (`esphome compile --only-generate`); PlatformIO is not used. android/app/src/main/cpp/
-CMakeLists.txt compiles those sources with LVGL and ArduinoJson for the NDK, and Gradle packs them with SDL2.
+ESPHome writes the C++ (`esphome compile --only-generate`); PlatformIO is not used. The libraries of the generated
+platformio.ini are cloned from GitHub and built from their own library.json, as PlatformIO builds them (firmware.cmake);
+android/app/src/main/cpp/CMakeLists.txt compiles everything for the NDK, and Gradle packs it with SDL2.
 
     .esphome/venv/bin/python tools/android/build.py                       jc8012p4a1, a debug APK
-    .esphome/venv/bin/python tools/android/build.py waveshare101 --name hallway-tablet
+    .esphome/venv/bin/python tools/android/build.py crowpanel101 --release
     .esphome/venv/bin/python tools/android/build.py --generate-only       only the C++ and firmware.cmake
     .esphome/venv/bin/python tools/android/build.py --host                a desktop program of the same sources
 
 Everything it writes lives under .esphome/android/ of this checkout.
 """
 import argparse
+import glob
+import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -39,14 +47,48 @@ import host  # noqa: E402
 WORK = REPO / '.esphome' / 'android'
 DEPS = WORK / 'deps'
 SDL_VERSION = '2.32.10'
-# PlatformIO library ids of the generated platformio.ini, and where their sources are on GitHub.
+# PlatformIO library ids of the generated platformio.ini, with their git repository, the tag of a version, and what
+# turns a clone into the package PlatformIO would have downloaded. PlatformIO's registry serves its downloads to
+# PlatformIO alone, and a GitHub tarball leaves out submodules (libsodium is one).
 LIBRARIES = {
-    'lvgl/lvgl': ('lvgl', 'https://codeload.github.com/lvgl/lvgl/tar.gz/refs/tags/v{version}'),
-    'bblanchon/ArduinoJson': ('ArduinoJson', 'https://codeload.github.com/bblanchon/ArduinoJson/tar.gz/refs/tags/v{version}'),
+    'lvgl/lvgl': ('https://github.com/lvgl/lvgl.git', 'v{version}', None),
+    'bblanchon/ArduinoJson': ('https://github.com/bblanchon/ArduinoJson.git', 'v{version}', None),
+    'esphome/noise-c': ('https://github.com/esphome/noise-c.git', 'v{version}', None),
+    # ESPHome's libsodium is the upstream submodule with its patches applied (the repository's pack.sh).
+    'esphome/libsodium': ('https://github.com/esphome-libs/libsodium.git', '{version}', ['sh', 'patches/apply.sh']),
 }
+# What PlatformIO compiles of a library when its library.json sets no srcFilter, and the files it compiles as C or C++.
+DEFAULT_SRC_FILTER = ['+<*>', '-<.git/>', '-<.svn/>', '-<example/>', '-<examples/>', '-<test/>', '-<tests/>']
+SOURCE_SUFFIXES = ('.c', '.cc', '.cpp', '.cxx')
 # Flags of the generated platformio.ini that belong to the machine ESPHome ran on (its SDL2's folders and libraries),
 # and its include of src/, which CMakeLists.txt adds itself.
 MACHINE_FLAG = re.compile(r'^-(I|L|l|Wl,)')
+# ESPHome's mDNS component keeps the services it compiled only when asked (mdns.enable_mdns_storage()); the app reads
+# them to announce them through Android.
+EXTRA_FLAGS = ['-DUSE_MDNS_STORE_SERVICES']
+# The node name and the seven characters of the MAC suffix within ESPHome's 31.
+NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,23}')
+
+# Every minute, ESPHome's mDNS services (with their TXT records: mac, version, api_encryption_supported, ...) go to
+# Android's NsdManager, which announces them as the screen's own mDNS would; the app announces again only on a change.
+ANNOUNCE = r'''
+mdns:
+  id: screen_mdns
+
+interval:
+  - interval: 60s
+    startup_delay: 5s
+    then:
+      - lambda: |-
+          for (const auto &service : id(screen_mdns)->get_services()) {
+            std::vector<std::string> txt;
+            for (const auto &record : service.txt_records)
+              txt.push_back(std::string(MDNS_STR_ARG(record.key)) + "=" + MDNS_STR_ARG(record.value));
+            screen_host::announce(App.get_name(),
+                                  std::string(MDNS_STR_ARG(service.service_type)) + "." + MDNS_STR_ARG(service.proto),
+                                  service.port.value(), txt);
+          }
+'''
 
 
 class AndroidBuild(host.Build):
@@ -82,7 +124,8 @@ class AndroidBuild(host.Build):
         hw_path = mirror_root / 'host-hw.yaml'
         hw = re.sub(r'(?m)^      width: \d+\n      height: \d+\n', f'      width: {width}\n      height: {height}\n',
                     hw_path.read_text(), count=1)
-        hw_path.write_text(hw.replace('on an offscreen SDL surface', 'in the Android window (tools/android/build.py)'))
+        hw = hw.replace('on an offscreen SDL surface', 'in the Android window (tools/android/build.py)')
+        hw_path.write_text(backlight_to_screen(hw, mirror_root / 'packages'))
         lying = (f'\n  PANEL_W: "{width}"\n  PANEL_H: "{height}"\n  ROTATION_LANDSCAPE: "0"\n  LVGL_ROTATION: "0"'
                  f'\n  TOUCH_SWAP_XY: "false"\n  TOUCH_MIRROR_X: "false"' if turned else '')
         rel = f'host/{self.variant.key}'
@@ -103,16 +146,21 @@ external_components:
 
 api:
   port: 6053
+  # No key: until Home Assistant sets one (it does when it adds the screen), the API takes a connection without one;
+  # then it keeps the key and speaks only encrypted.
+  encryption: {{}}
   # An ESP32 restarts when no client has come for 15 minutes; the host platform's restart ends the process, which
   # closes the app. A tablet waits for Home Assistant instead.
   reboot_timeout: 0s
-'''
+{ANNOUNCE}'''
 
     def config(self):
         (self.work / f'{self.name}-package.yaml').write_text(self.package())
         path = self.work / f'{self.name}.yaml'
         path.write_text(f'substitutions:\n  DEVICE_NAME: "{self.name}"\n  DEVICE_FRIENDLY_NAME: "{self.friendly}"\n'
-                        f'packages:\n  display: !include {self.name}-package.yaml\nhost:\n')
+                        f'packages:\n  display: !include {self.name}-package.yaml\n'
+                        # One APK for any number of tablets: each install's name ends in its own MAC (screen_host.h).
+                        f'esphome:\n  name_add_mac_suffix: true\nhost:\n')
         return path
 
     def generate(self):
@@ -126,6 +174,24 @@ api:
             sys.stderr.write(result.stdout + result.stderr)
             raise SystemExit('esphome could not generate the program')
         return self.work / '.esphome' / 'build' / self.name
+
+
+def backlight_to_screen(hw, packages):
+    """host-hw.yaml with the backlight's output (the output of the light `back_light`) writing the tablet's brightness;
+    the host build gives it a template output that does nothing."""
+    texts = '\n'.join(path.read_text() for path in packages.rglob('*.yaml'))
+    output = None
+    for block in re.findall(r'(?m)^  - platform: \w+\n(?:    [^\n]*\n)+', texts):
+        if re.search(r'(?m)^    id: back_light$', block) and (found := re.search(r'(?m)^    output: (\w+)$', block)):
+            output = found[1]
+    if output is None:
+        print('note: no back_light light in this board; the tablet keeps its own brightness')
+        return hw
+    hw, n = re.subn(rf"(?m)^(  - platform: template\n    id: {output}\n    type: float\n    write_action:\n)      - lambda: ''\n",
+                    r"\1      - lambda: 'screen_host::backlight(state);'\n", hw, count=1)
+    if n != 1:
+        host.shape_error(f'the host stand-in for the backlight output {output}')
+    return hw
 
 
 def fetch(url, target):
@@ -147,31 +213,101 @@ def fetch(url, target):
     return target
 
 
+def clone(url, tag, target, prepare=None):
+    """A library's repository at one tag, with its submodules and `prepare` run in it, at `target`, once."""
+    if target.is_dir():
+        return target
+    partial = target.with_name(target.name + '.partial')
+    shutil.rmtree(partial, ignore_errors=True)
+    print(f'cloning {url} {tag}')
+    subprocess.run(['git', '-c', 'advice.detachedHead=false', 'clone', '--quiet', '--depth', '1', '--branch', tag, '--recurse-submodules',
+                    '--shallow-submodules', url, str(partial)], check=True)
+    if prepare:
+        subprocess.run(prepare, cwd=partial, check=True, stdout=subprocess.DEVNULL)
+    partial.rename(target)
+    return target
+
+
+def filtered_sources(src_dir, rules):
+    """The C and C++ files of `src_dir` that a PlatformIO srcFilter (`+<pattern>` adds, `-<pattern>` takes away, in
+    order; a folder stands for everything in it) selects."""
+    chosen = set()
+    for sign, pattern in rules:
+        matched = set()
+        for path in map(Path, glob.glob(str(src_dir / pattern), recursive=True)):
+            if path.is_dir():
+                matched.update(p.resolve() for p in path.rglob('*') if p.is_file())
+            else:
+                matched.add(path.resolve())
+        if sign == '+':
+            chosen |= matched
+        else:
+            chosen -= matched
+    return sorted(str(p) for p in chosen if p.suffix in SOURCE_SUFFIXES)
+
+
+def library(root):
+    """(sources, include folders, own flags, archived) of a PlatformIO library, from its library.json's build section. Its
+    includeDir, its srcDir and the folders its flags add with -I are on every library's path and the program's, as
+    PlatformIO has them (noise-c finds libsodium's port_include/sodium/version.h so); its other flags are its own. A
+    library is linked as an archive unless it says libArchive: false, so the linker takes only the objects in use (the
+    sources libsodium's filter keeps name functions its filter leaves out, and nothing calls them)."""
+    manifest = root / 'library.json'
+    build = json.loads(manifest.read_text()).get('build', {}) if manifest.is_file() else {}
+    src_dir = root / build.get('srcDir', 'src' if (root / 'src').is_dir() else '.')
+    includes = [root / build.get('includeDir', 'include'), src_dir]
+    flags = build.get('flags', [])
+    tokens = [token for flag in ([flags] if isinstance(flags, str) else flags) for token in shlex.split(flag)]
+    own = []
+    while tokens:
+        token = tokens.pop(0)
+        if token in ('-I', '-D'):
+            token += tokens.pop(0)
+        if token.startswith('-I'):
+            includes.append(root / token[2:])
+        else:
+            own.append(token)
+    rules = build.get('srcFilter', DEFAULT_SRC_FILTER)
+    rules = re.findall(r'([+-])<([^>]*)>', rules if isinstance(rules, str) else ' '.join(rules))
+    includes = [str(d.resolve()) for d in dict.fromkeys(includes) if d.is_dir()]
+    return filtered_sources(src_dir, rules), includes, own, build.get('libArchive', True)
+
+
 def platformio_list(ini, key):
     """The lines of one list of the generated platformio.ini's env section."""
     match = re.search(rf'(?m)^{key} =\n((?:    [^\n]*\n)+)', ini)
     return [line.strip() for line in match[1].splitlines()] if match else []
 
 
+def cmake_list(items):
+    # platformio.ini writes a quote inside a flag as \", which a CMake string reads the same way.
+    return '\n'.join(f'  "{item}"' for item in items)
+
+
 def firmware_cmake(project):
-    """firmware.cmake beside the generated sources: their folder, the program's flags and its libraries' folders."""
+    """firmware.cmake beside the generated sources: their folder, the program's flags, and each library's sources,
+    include folders and own flags."""
     ini = (project / 'platformio.ini').read_text()
-    flags = [f for f in platformio_list(ini, 'build_flags') if not MACHINE_FLAG.search(f)]
-    libraries = []
+    flags = [f for f in platformio_list(ini, 'build_flags') if not MACHINE_FLAG.search(f)] + EXTRA_FLAGS
+    text = (f'# Written by tools/android/build.py from {project / "platformio.ini"}.\n'
+            f'set(FIRMWARE_SRC "{project / "src"}")\n'
+            f'set(FIRMWARE_FLAGS\n{cmake_list(flags)}\n)\n')
+    names = []
     for dep in platformio_list(ini, 'lib_deps'):
         if dep.startswith('${'):
             continue
         ident, version = dep.split('@')
         if ident not in LIBRARIES:
-            raise SystemExit(f'{dep}: a library tools/android/build.py does not know where to fetch')
-        name, url = LIBRARIES[ident]
-        libraries.append(fetch(url.format(version=version), DEPS / f'{name}-{version}'))
-    # platformio.ini writes a quote inside a flag as \", which a CMake string reads the same way.
-    quoted = lambda items: '\n'.join(f'  "{item}"' for item in items)
-    text = (f'# Written by tools/android/build.py from {project / "platformio.ini"}.\n'
-            f'set(FIRMWARE_SRC "{project / "src"}")\n'
-            f'set(FIRMWARE_FLAGS\n{quoted(flags)}\n)\n'
-            f'set(FIRMWARE_LIBRARIES\n{quoted(libraries)}\n)\n')
+            raise SystemExit(f'{dep}: a library tools/android/build.py does not know where to fetch (LIBRARIES)')
+        url, tag, prepare = LIBRARIES[ident]
+        name = ident.split('/')[1]
+        sources, includes, own, archived = library(clone(url, tag.format(version=version), DEPS / f'{name}-{version}', prepare))
+        names.append(name)
+        text += (f'set(LIBRARY_{name}_SOURCES\n{cmake_list(sources)}\n)\n'
+                 f'set(LIBRARY_{name}_INCLUDES\n{cmake_list(includes)}\n)\n'
+                 f'set(LIBRARY_{name}_FLAGS\n{cmake_list(own)}\n)\n'
+                 f'set(LIBRARY_{name}_ARCHIVE {"ON" if archived else "OFF"})\n')
+    text += f'set(FIRMWARE_LIBRARIES {" ".join(names)})\n'
     path = project / 'firmware.cmake'
     path.write_text(text)
     return path
@@ -187,14 +323,17 @@ def sdk_dir():
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('board', nargs='?', default='jc8012p4a1', help='a board key of boards.yaml (lying down)')
-    parser.add_argument('--name', default='tessera-tablet', help="the screen's node name in Home Assistant")
+    parser.add_argument('--name', default='tessera-tablet',
+                        help="the screen's node name in Home Assistant, before the MAC suffix each install adds")
     parser.add_argument('--friendly', default='Tablet', help="the screen's name in Home Assistant")
     parser.add_argument('--generate-only', action='store_true', help='only the C++ and firmware.cmake')
     parser.add_argument('--host', action='store_true', help='a desktop program of the same sources (cmake, SDL2)')
     parser.add_argument('--release', action='store_true', help='assembleRelease instead of assembleDebug')
+    parser.add_argument('--version-code', type=int, default=1, help="the app's version code: higher for every release")
+    parser.add_argument('--abis', default='arm64-v8a,armeabi-v7a', help='the ABIs to build, separated by commas')
     args = parser.parse_args()
-    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,30}', args.name):
-        raise SystemExit('--name: lowercase letters, digits and dashes')
+    if not NAME.fullmatch(args.name):
+        raise SystemExit('--name: up to 24 lowercase letters, digits and dashes')
     item = host.variant(args.board)
     esphome = (str(Path(sys.executable).parent / 'esphome'),)
     project = AndroidBuild(item, args.name, args.friendly, esphome).generate()
@@ -213,8 +352,10 @@ def main():
                 DEPS / f'SDL2-{SDL_VERSION}')
     env = dict(os.environ, ANDROID_HOME=str(sdk_dir()))
     task = 'assembleRelease' if args.release else 'assembleDebug'
+    version = re.search(r'#define ESPHOME_PROJECT_VERSION "([^"]+)"', (project / 'src/esphome/core/defines.h').read_text())
     subprocess.run([str(REPO / 'android' / 'gradlew'), '-p', str(REPO / 'android'), task, f'-PfirmwareCmake={cmake}',
-                    f'-PsdlDir={sdl}'], check=True, env=env)
+                    f'-PsdlDir={sdl}', f'-Pabis={args.abis}', f'-PversionCode={args.version_code}',
+                    f'-PversionName={version[1] if version else "0.0.0"}'], check=True, env=env)
     kind = 'release' if args.release else 'debug'
     print(f'apk: {REPO / "android/app/build/outputs/apk" / kind / f"app-{kind}.apk"}')
 

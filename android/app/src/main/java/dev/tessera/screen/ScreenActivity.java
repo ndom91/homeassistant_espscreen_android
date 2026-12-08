@@ -1,7 +1,13 @@
 package dev.tessera.screen;
 
+import android.content.ComponentName;
+import android.content.Intent;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -9,9 +15,15 @@ import org.libsdl.app.SDLActivity;
 
 /**
  * The screen: SDL's activity, whose native side (libmain.so) is the screen firmware. Kept on and full screen, as a
- * screen on a wall is; the firmware's own standby dims it (not yet wired to the tablet's backlight).
+ * screen on a wall is. The firmware calls the static methods below from its own thread (android_main.cpp) for what the
+ * ESPHome host platform cannot do on a tablet: announce itself over mDNS, set the screen's brightness, and restart.
  */
 public class ScreenActivity extends SDLActivity {
+    private static final String TAG = "tessera";
+
+    private NsdManager.RegistrationListener registration;
+    private String announced;
+    private float brightness = -1f;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -25,11 +37,129 @@ public class ScreenActivity extends SDLActivity {
     }
 
     @Override
+    protected void onDestroy() {
+        withdraw();
+        super.onDestroy();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             hideSystemBars();
         }
+    }
+
+    private static ScreenActivity screen() {
+        return (ScreenActivity) mSingleton;
+    }
+
+    /**
+     * One mDNS service of the screen, as ESPHome compiled it (type "_esphomelib._tcp", TXT records "key=value"). The host
+     * platform announces nothing, and Home Assistant finds an ESPHome device, and follows it to a new address, by this.
+     */
+    public static void announce(String name, String type, int port, String[] txt) {
+        ScreenActivity screen = screen();
+        if (screen != null) {
+            screen.runOnUiThread(() -> screen.register(name, type, port, txt));
+        }
+    }
+
+    private void register(String name, String type, int port, String[] txt) {
+        String wanted = name + "|" + type + "|" + port + "|" + TextUtils.join(",", txt);
+        if (wanted.equals(announced)) {
+            return;
+        }
+        withdraw();
+        NsdServiceInfo service = new NsdServiceInfo();
+        service.setServiceName(name);
+        service.setServiceType(type);
+        service.setPort(port);
+        for (String record : txt) {
+            int equals = record.indexOf('=');
+            if (equals > 0) {
+                service.setAttribute(record.substring(0, equals), record.substring(equals + 1));
+            }
+        }
+        registration = new NsdManager.RegistrationListener() {
+            @Override
+            public void onServiceRegistered(NsdServiceInfo info) {
+                Log.i(TAG, "mDNS: announced " + info.getServiceName() + " " + type + " on port " + port);
+            }
+
+            @Override
+            public void onRegistrationFailed(NsdServiceInfo info, int error) {
+                Log.w(TAG, "mDNS: announcing " + name + " failed (" + error + ")");
+                announced = null;
+            }
+
+            @Override
+            public void onServiceUnregistered(NsdServiceInfo info) {
+            }
+
+            @Override
+            public void onUnregistrationFailed(NsdServiceInfo info, int error) {
+            }
+        };
+        nsd().registerService(service, NsdManager.PROTOCOL_DNS_SD, registration);
+        announced = wanted;
+    }
+
+    private void withdraw() {
+        if (registration != null) {
+            try {
+                nsd().unregisterService(registration);
+            } catch (IllegalArgumentException alreadyGone) {
+                // Never registered, or already withdrawn.
+            }
+            registration = null;
+            announced = null;
+        }
+    }
+
+    private NsdManager nsd() {
+        return (NsdManager) getSystemService(NSD_SERVICE);
+    }
+
+    /**
+     * The backlight's output, 0 to 1, as the window's brightness: the firmware's brightness setting and its standby
+     * reach the tablet's own backlight. Standby at 0 is the dimmest the tablet allows; the screen stays on, so a touch
+     * still wakes it.
+     */
+    public static void setBacklight(float level) {
+        ScreenActivity screen = screen();
+        if (screen != null) {
+            screen.runOnUiThread(() -> screen.applyBrightness(Math.max(0f, Math.min(1f, level))));
+        }
+    }
+
+    private void applyBrightness(float level) {
+        if (level == brightness) {
+            return;
+        }
+        brightness = level;
+        WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        attributes.screenBrightness = level;
+        getWindow().setAttributes(attributes);
+    }
+
+    /**
+     * The firmware restarts (its Restart button, a factory reset, a setting that needs one): start the app again in a new
+     * task and end this process, as a screen would reboot.
+     */
+    public static void restart() {
+        ScreenActivity screen = screen();
+        if (screen == null) {
+            Runtime.getRuntime().exit(0);
+            return;
+        }
+        screen.runOnUiThread(() -> {
+            Log.i(TAG, "restarting");
+            screen.withdraw();
+            Intent again = Intent.makeRestartActivityTask(new ComponentName(screen, ScreenActivity.class));
+            screen.startActivity(again);
+            Runtime.getRuntime().exit(0);
+        });
     }
 
     @SuppressWarnings("deprecation")

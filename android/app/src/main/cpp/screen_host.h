@@ -1,6 +1,7 @@
 // What the ESPHome host platform lacks to be a screen on a general-purpose computer: its address on the network, and
-// on Android its own MAC address and the calls Android forbids or older releases lack. Force-included into every C++
-// source of the firmware by CMakeLists.txt, so the code ESPHome generates stays as it writes it (docs/ANDROID.md).
+// on Android its own MAC address, its mDNS announcement, its backlight, and the calls Android forbids or older releases
+// lack. Force-included into every C++ source of the firmware by CMakeLists.txt, so the code ESPHome generates stays as
+// it writes it (docs/ANDROID.md).
 #pragma once
 
 #include <arpa/inet.h>
@@ -10,10 +11,23 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "esphome/core/defines.h"
 
 namespace screen_host {
+
+#ifdef __ANDROID__
+// android_main.cpp, through the activity (ScreenActivity.java).
+// One mDNS service of the screen, as ESPHome's mDNS component compiled it: `type` such as "_esphomelib._tcp", TXT
+// records as "key=value". Announced through Android's NsdManager, again only when something changed.
+void announce(const std::string &name, const std::string &type, uint16_t port, const std::vector<std::string> &txt);
+// The backlight's output, 0 to 1: the tablet's screen brightness.
+void backlight(float level);
+#else
+inline void announce(const std::string &, const std::string &, uint16_t, const std::vector<std::string> &) {}
+inline void backlight(float) {}
+#endif
 
 // The address this machine reaches its network from: a UDP socket connected towards an address of the documentation
 // range (RFC 5737) takes the default route's source address, and sends nothing. Empty without a network.
