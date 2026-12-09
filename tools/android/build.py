@@ -71,6 +71,18 @@ EXTRA_FLAGS = ['-DUSE_MDNS_STORE_SERVICES']
 # The node name and the seven characters of the MAC suffix within ESPHome's 31.
 NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,23}')
 
+# The speaker's bindings, as a speaker-only board makes them (chip-speaker.yaml's BOOT_AUDIO), for the boot step of
+# tessera/packages/core.yaml.
+BOOT_AUDIO = r'''
+    hw::speaker_works() = []() { return true; };
+    volume_lift::the().bind([]() { return id(ts_speaker).get_volume(); },
+                            [](float volume) { id(ts_speaker).set_volume(volume); });
+    settings_screen::board_rows.push_back(settings_screen::number(screen_text::txt::settings_volume,
+        []() -> int32_t { return static_cast<int32_t>(lroundf(id(ts_speaker_volume).state)); },
+        [](int32_t value) { id(ts_speaker_volume).make_call().set_value(value).perform(); }, 0, 100, 5, "%"));
+    runtime_tiles::doorbell_audio(id(ts_speaker));
+    kept_sound::bind_speaker(id(ts_speaker));'''
+
 # What a tablet has that an ESP32 screen's board file would bring (ScreenActivity.java does the Android side):
 # - every minute, ESPHome's mDNS services (with their TXT records: mac, version, api_encryption_supported, ...) go to
 #   Android's NsdManager, which announces them as the screen's own mDNS would; the app announces again only on a
@@ -79,6 +91,9 @@ NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,23}')
 #   it pins an app, and a question at every start is no kiosk);
 # - the battery, in the device classes the firmware looks for (tessera/docs/BATTERY.md), so the top bar can show it.
 #   The level's update publishes the charging state too: a template binary sensor's lambda would run on every loop;
+# - the tablet's speaker as the firmware's (ts_speaker, components/android_audio), with a Volume and the bindings a
+#   speaker-only board makes (tessera/packages/features/chip-speaker.yaml): the doorbell's chime, alert and plugin
+#   sounds, the lift for a sound louder than the volume, the Volume row of the settings page;
 # - the settings saved every 10 s instead of ESPHome's 60, and at once when the app leaves the screen: Android ends an
 #   app without warning far more often than an ESP32 loses power, and the host platform keeps them only in its file.
 TABLET = r'''
@@ -104,6 +119,26 @@ interval:
                                   std::string(MDNS_STR_ARG(service.service_type)) + "." + MDNS_STR_ARG(service.proto),
                                   service.port.value(), txt);
           }
+
+speaker:
+  - platform: android_audio
+    id: ts_speaker
+
+number:
+  - platform: template
+    id: ts_speaker_volume
+    name: "Volume"
+    icon: "mdi:volume-high"
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 80
+    restore_value: true
+    optimistic: true
+    on_value:
+      - lambda: 'id(ts_speaker).set_volume(x / 100.0f);'
 
 switch:
   - platform: template
@@ -158,6 +193,16 @@ class AndroidBuild(host.Build):
         self.name, self.friendly, self.backlight, self.plugins = name, friendly, backlight, list(plugins)
         self.panel, self.inch = panel, inch  # a tablet's own glass: (width, height) lying down, its diagonal
 
+    def components(self):
+        super().components()
+        # Every sound reaches the speaker through speaker_feed.h, which asks for play() with a FreeRTOS wait that
+        # ESPHome's Speaker has on ESP32 alone; the host's play() never waits, so the call without one is the same.
+        feed = self.work / 'components' / 'smart_display' / 'speaker_feed.h'
+        text = rewrite(feed.read_text(), r'return speaker\.play\(data, length, 0\);', 'return speaker.play(data, length);',
+                       "speaker_feed.h's call of the speaker's play()")
+        feed.unlink()
+        feed.write_text(text)
+
     def package(self):
         super().package()  # writes the host mirror of the board's chain; its render harness text is not used
         mirror_root = self.work / 'host' / self.variant.key
@@ -193,6 +238,7 @@ class AndroidBuild(host.Build):
         hw = rewrite(hw_path.read_text(), r'^      width: \d+\n      height: \d+\n',
                      f'      width: {width}\n      height: {height}\n', 'the SDL display size of host-hw.yaml')
         hw_path.write_text(backlight_to_screen(hw, mirror_root / 'packages', self.backlight))
+        sound = f'\n  BOOT_AUDIO: |-{BOOT_AUDIO}'
         lying = ''.join(f'\n  {key}: "{value}"' for key, value in
                         [('PANEL_W', width), ('PANEL_H', height), ('ROTATION_LANDSCAPE', 0), ('LVGL_ROTATION', 0)]
                         + glass + [(key, 'false') for key in transform])
@@ -200,7 +246,7 @@ class AndroidBuild(host.Build):
         plugin_packages, plugin_components = plugins_yaml(self.plugins)
         return f'''# Android build of {self.variant.key} (tools/android/build.py): core and board chain, hardware swapped for SDL.
 substitutions:
-  FONT_DIR: "{self.tree / 'fonts'}"{lying}
+  FONT_DIR: "{self.tree / 'fonts'}"{lying}{sound}
 
 packages:
   core: !include {rel}/packages/core.yaml
@@ -212,6 +258,13 @@ external_components:
       type: local
       path: components
     components: [smart_display]
+  - source:
+      type: local
+      path: {REPO / 'components'}
+  - source:
+      type: local
+      path: {audio_override(self.work)}
+    components: [audio]
 {plugin_components}
 
 api:
@@ -255,6 +308,30 @@ api:
             if library.link_libs or library.link_flags or library.link_dirs:
                 raise SystemExit(f'{library.name} brings link inputs of its own, which CMakeLists.txt does not pass on')
         return Path(CORE.build_path) / 'src', cflags, cxxflags, libraries
+
+
+def audio_override(work):
+    """A folder with ESPHome's own `audio` component, cut to what a speaker needs on the host, for the speaker of
+    components/android_audio. ESPHome's speaker loads `audio` for its stream format (audio.h), and `audio` is for ESP32
+    alone: its decoders, readers and resamplers are, its stream format is not. The copy is of the ESPHome in use, its
+    `__init__.py` with the ESP32 check and the ring buffer taken out and nothing to build (no decoders, no HTTP client), and its audio.h and
+    audio.cpp; a release of ESPHome that changes either piece stops the build here."""
+    # Found, not imported: ESPHome runs in this process, and a module imported now would be the one it then uses.
+    import esphome.components as components
+    source = Path(components.__file__).parent / 'audio'
+    target = work / 'overrides' / 'audio'
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    init = (source / '__init__.py').read_text()
+    init = rewrite(init, r'^    cv\.only_on_esp32,\n', '', "the ESP32 check of ESPHome's audio component")
+    # Its ring buffer serves the decoders and readers, which stay out; audio.h and audio.cpp do not use it.
+    init = rewrite(init, r'^AUTO_LOAD = \["ring_buffer"\]\n', 'AUTO_LOAD = []\n', "the auto-load of ESPHome's audio component")
+    init = rewrite(init, r'^async def to_code\(config: ConfigType\) -> None:\n(?:.*\n?)*\Z',
+                   'async def to_code(config: ConfigType) -> None:\n    pass\n', "the to_code of ESPHome's audio component")
+    (target / '__init__.py').write_text('# ESPHome\'s audio component for the Android app (tools/android/build.py, audio_override).\n' + init)
+    for name in ('audio.h', 'audio.cpp'):
+        shutil.copy(source / name, target / name)
+    return target.parent
 
 
 def backlight_to_screen(hw, packages, required=True):

@@ -215,5 +215,8 @@ extern "C" int SDL_main(int argc, char *argv[]) {
   load_mac(storage);
   SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
   SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+  // AAudio where Android has it (8.0 and later): the speaker opens in about 15 ms, OpenSL ES takes 40
+  // (components/android_audio).
+  SDL_SetHint(SDL_HINT_AUDIODRIVER, "aaudio,openslES");
   return esphome_host_main(argc, argv);
 }

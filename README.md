@@ -53,7 +53,10 @@ Out of the box, the app:
   itself; a PIN or pattern asks once after a reboot (Android's rule) unless you use the full kiosk below;
 - **hides the system bars**, and hides them again after a swipe brings them back;
 - **shows the tablet's battery**: Tessera offers **Add > Battery** for the top bar, and Home Assistant gets
-  **Battery Level** and **Battery Charging** sensors for automations.
+  **Battery Level** and **Battery Charging** sensors for automations;
+- **plays Tessera's sounds** through the tablet's speaker: an alert's sound and a doorbell's chime chosen in Tessera,
+  and the sounds of plugins such as `tap_sound`. **Volume** is under **Extras** on the tablet's settings page and a
+  number in Home Assistant. It is the app's own level, on top of the tablet's media volume, so leave that one up.
 
 Then:
 
@@ -86,8 +89,8 @@ state across restarts.
 ## Plugins
 
 [Tessera plugins](https://github.com/MaxGramser/tessera-plugins) are built into the app: every plugin of Tessera's
-index that works on a tablet, 32 today, both Tessera's own and the community's:
-`air_quality`, `av_wall_panel_controls`, `buienradar`, `cinema`, `code_lock`, `creality`, `custom_card`, `dwd_rain`, `electricity_price`, `energidata_price`, `energy_flow`, `film_stasera`, `flip_clock`, `ha_task_list`, `jellyfin`, `new_music`, `ora`, `ov_departures`, `photo_clock`, `photo_slideshow`, `picture_frame`, `plane_radar`, `scmt`, `select_buttons`, `status_tile`, `sweden_public_transport`, `swiss_departures`, `thermo_dial`, `timers`, `toothbrush`, `vinyl_deck`, `world_clock`.
+index that works on a tablet, 33 today, both Tessera's own and the community's:
+`air_quality`, `av_wall_panel_controls`, `buienradar`, `cinema`, `code_lock`, `creality`, `custom_card`, `dwd_rain`, `electricity_price`, `energidata_price`, `energy_flow`, `film_stasera`, `flip_clock`, `ha_task_list`, `jellyfin`, `new_music`, `ora`, `ov_departures`, `photo_clock`, `photo_slideshow`, `picture_frame`, `plane_radar`, `scmt`, `select_buttons`, `status_tile`, `sweden_public_transport`, `swiss_departures`, `tap_sound`, `thermo_dial`, `timers`, `toothbrush`, `vinyl_deck`, `world_clock`.
 
 To use one, add it to the tablet on Tessera's **Plugins** page, as for any screen. Tessera can't build the app, so it
 offers a plugins file to paste; ignore it, since the plugin is already in the app. Within a few seconds Tessera shows
@@ -95,8 +98,8 @@ the plugin as running on the tablet, and its tiles and screensavers are in the e
 
 Left out, because a tablet app can't run them:
 
-- **Plugins for hardware:** voice, sound, the camera, Bluetooth, a board's relays (`voice_assist`, `tap_sound`,
-  `screen_camera`, `bt_proxy`, `guition_relays`).
+- **Plugins for hardware the app doesn't have yet:** voice, a board's camera, Bluetooth, a board's relays
+  (`voice_assist`, `screen_camera`, `bt_proxy`, `guition_relays`).
 - **Plugins that need a value when the firmware is built,** such as a calendar or a sensor to follow (`waste_collection`,
   `waste_overview`, `pollen`, `tankerkoenig`, `waze_traveltime`, `weather_warnings`, `wifi_qr`). An ESP32 screen gets
   them built with your values; one app for everyone can't.

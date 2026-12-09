@@ -10,13 +10,14 @@ and setting it up: [the README](../README.md).
 - `tessera/`: Tessera, a git submodule pinned to a Tessera release (a `screens-v*` tag). Nothing in it is changed.
 - `tools/android/build.py`: the build, from a board key to an APK.
 - `tools/android/plugin_lock.py`, `plugins.lock.json`, `plugins.exclude`: the Tessera plugins built in (below).
+- `components/android_audio/`: the tablet's speaker as an ESPHome speaker ("Sound", below).
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and `screen_host.h`;
   `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
   the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`. The launcher icon
   is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from Android 8.
 - `.github/workflows/android.yml` builds the APKs; `upstream.yml` follows Tessera's releases (below).
 
-`build.py` also works from inside Tessera's own tree (with `tools/android/` and `android/` copied in), so the app could
+`build.py` also works from inside Tessera's own tree (with `tools/android/`, `android/` and `components/android_audio/` copied in), so the app could
 move into Tessera itself unchanged.
 
 ## From a board to an APK
@@ -105,6 +106,28 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
   status bar and sets "stay awake while plugged in". Off stops lock task and undoes the rest.
 - **The battery.** `batteryLevel()` and `batteryCharging()` read Android's sticky battery broadcast.
 
+### Sound
+
+The host build leaves Tessera's audio out, and ESPHome's own audio (its `audio` component, the speaker media player,
+the voice assistant) builds for ESP32 alone. The app brings a speaker of its own instead,
+`components/android_audio`: an ESPHome `speaker` platform over SDL2's audio device, which SDL drives with AAudio
+(OpenSL ES below Android 8). It has the id the firmware and plugins look for, `ts_speaker`, so the speaker's
+`HW_SPEAKER` puts it in the hello, and the Android package sets `BOOT_AUDIO` as Tessera's speaker-only boards do
+(`packages/features/chip-speaker.yaml`): the doorbell's chime, an alert's sound, plugin sounds, the lift for a sound
+louder than the volume, and a **Volume** number (80 % at first) with its row on the settings page.
+
+- **16-bit PCM** in the format the caller sets, queued to SDL up to half a second ahead; more is refused, so a player
+  paces itself as with a DAC. A sound in another format opens the device again.
+- **The volume** scales the samples on a 40 dB scale, as a DAC's volume does. It sits on top of Android's media volume.
+- **It closes 30 s after the last sound.** Tessera's players leave a speaker running between sounds, and an open stream
+  keeps the tablet's audio awake. Closing holds the loop up for about 160 ms (SDL waits for its audio thread, with
+  AAudio as with OpenSL ES), so it waits until long after a sound. SDL's AAudio driver has one output stream at a time,
+  so closing on another thread could meet the next sound's opening.
+- ESPHome's speaker loads `audio` for its stream format. `build.py` (`audio_override`) gives the build a copy of that
+  component from the ESPHome in use, without its ESP32 check, its ring buffer and its decoders. And Tessera's
+  `speaker_feed.h` asks for `play()` with a FreeRTOS wait that ESPHome's speaker has on ESP32 alone; the mirror's copy
+  calls the `play()` without one, which on the host never waits anyway.
+
 The activity itself shows in front of the lock screen and turns the screen on when it starts (`setShowWhenLocked`,
 `setTurnScreenOn`, and the window flags below Android 8.1), asks a lock without a PIN to go away
 (`requestDismissKeyguard`), keeps the screen on (`FLAG_KEEP_SCREEN_ON`), and hides the system bars again when a swipe
@@ -138,7 +161,7 @@ its plugins in it already, and two things make that work with no change to Tesse
 `plugins.lock.json` says which plugins go in. `tools/android/plugin_lock.py` writes it from Tessera's plugins index on
 its main (`MaxGramser/tessera-plugins`, published with each Tessera release): each plugin that fits a tablet, at the
 commit the index pins, and why each other one is left out. A plugin fits when it is for any board, needs no hardware
-feature and provides none (the host build has no audio, camera or Bluetooth), has no build-time input without a
+feature but those the app has (`APP_FEATURES`: the speaker) and provides none, has no build-time input without a
 default (one app is built for everyone), is offered by the index, and is written for a plugin API this Tessera release
 offers (Tessera's own rule, `plugin_manifest.api_fits`). A plugin that needs another goes only together with it.
 `plugin_lock.py` needs only Python and Tessera's `plugin_manifest.py`, so the workflow that follows Tessera's releases
@@ -191,7 +214,8 @@ a fix, and `main` stays on the last release that built.
 
 - **Firmware updates do not apply.** ESP Screen Manager offers the board's update; the app is updated by installing a
   new APK.
-- **Audio, the camera and the microphone** are left out, as in every host build.
+- **The camera, the microphone and Home Assistant's media player** are left out. ESPHome's media player and voice
+  assistant build for ESP32 alone; doorbell Talk and calls need the ESP32-P4's picture engine.
 - **The screen never switches off.** The firmware's standby dims it to the tablet's lowest brightness. Switching the
   panel off would need a way to switch it on again by touch, which Android does not give an app.
 - **Very short taps can be missed.** ESPHome's SDL touchscreen reads the pointer every 20 ms, and a tap shorter than

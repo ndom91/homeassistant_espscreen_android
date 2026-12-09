@@ -247,6 +247,15 @@
       "label": "community"
     },
     {
+      "id": "tap_sound",
+      "version": "0.2.1",
+      "api": "0.11",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/tap_sound",
+      "sha": "ec8a7b2c0a92cd1b58d3c38c1b5f27f3d34ad680",
+      "label": "tessera"
+    },
+    {
       "id": "thermo_dial",
       "version": "0.4.0",
       "api": "0.15",
@@ -296,10 +305,9 @@
     "bt_proxy": "needs hardware the app does not have: bluetooth",
     "guition_relays": "made for certain boards",
     "pollen": "needs a value when it is built: erle, hasel, esche, birke, graeser, roggen, beifuss, ambrosia",
-    "screen_camera": "needs hardware the app does not have: camera_sensor",
+    "screen_camera": "brings hardware of its own: camera",
     "tankerkoenig": "needs a value when it is built: prices",
-    "tap_sound": "needs hardware the app does not have: speaker",
-    "voice_assist": "needs hardware the app does not have: microphone, speaker, media_player",
+    "voice_assist": "needs hardware the app does not have: microphone, media_player",
     "waste_collection": "needs a value when it is built: calendar",
     "waste_overview": "needs a value when it is built: calendar",
     "waze_traveltime": "needs a value when it is built: sensor",

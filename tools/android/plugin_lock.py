@@ -20,6 +20,8 @@ import plugin_manifest  # noqa: E402
 PLUGINS_REPO = 'MaxGramser/tessera-plugins'
 PLUGINS_LOCK = REPO / 'plugins.lock.json'
 PLUGINS_EXCLUDE = REPO / 'plugins.exclude'
+# The hardware of plugin_manifest.FEATURES the app gives a plugin: the tablet's speaker (components/android_audio).
+APP_FEATURES = ('speaker',)
 
 
 def plugins_yaml(plugins):
@@ -47,16 +49,19 @@ def blocked_release(entry, blocked):
 
 def plugin_unfit(entry, blocked):
     """Why a plugin of the index cannot be built into a tablet's APK, or None. The APK is one build for every tablet:
-    no hardware the host build lacks (audio, camera, Bluetooth), no board of its own, nothing to fill in when it is
-    built, and the plugin API of this Tessera release (Tessera's own rule, plugin_manifest.api_fits)."""
+    no hardware but what the app has (APP_FEATURES), no board of its own, nothing to fill in when it is built, and the
+    plugin API of this Tessera release (Tessera's own rule, plugin_manifest.api_fits)."""
     manifest = entry.get('manifest') or {}
     requires = manifest.get('requires') or {}
     if entry.get('status') != 'ok' or blocked_release(entry, blocked):
         return 'not offered by the index'
     if manifest.get('boards', 'any') != 'any':
         return 'made for certain boards'
-    if requires.get('features') or manifest.get('provides'):
-        return 'needs hardware the app does not have: ' + ', '.join(requires.get('features') or manifest.get('provides'))
+    if manifest.get('provides'):
+        return 'brings hardware of its own: ' + ', '.join(manifest['provides'])
+    lacking = [name for name in requires.get('features') or [] if name not in APP_FEATURES]
+    if lacking:
+        return 'needs hardware the app does not have: ' + ', '.join(lacking)
     missing = [item['id'] for item in manifest.get('inputs') or [] if item.get('kind') != 'secret'
                and item.get('scope', 'screen') == 'screen' and item.get('default') in (None, '')]
     if missing:
