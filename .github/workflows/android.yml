@@ -1,8 +1,7 @@
 # The Android app: one APK per tablet resolution, built by tools/android/build.py from the Tessera release in tessera/.
 #
-# A push or a pull request builds the APKs as artifacts, nothing more. A release is published only when asked: by
-# upstream.yml when a Tessera release brings a new firmware, or by hand (Run workflow, with "release" ticked) for a fix
-# to the app itself.
+# Pushes and pull requests build APK artifacts when they change files outside the README and docs.
+# upstream.yml can publish from a Tessera release, and maintainers can select "release" in Run workflow.
 #
 # Signing: with the secrets TESSERA_KEYSTORE_BASE64 (a keystore, base64), TESSERA_KEYSTORE_PASSWORD, TESSERA_KEY_ALIAS
 # and TESSERA_KEY_PASSWORD the APKs keep one key, so each release installs over the last. Without them (a pull request
@@ -12,7 +11,13 @@ name: Android
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - README.md
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - README.md
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       release:
