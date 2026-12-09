@@ -1,7 +1,8 @@
 # Follows Tessera's releases: when upstream publishes a release (a screens-v* tag), tessera/ moves to it on a branch,
-# the APKs are built from it (android.yml), and only then does main move. An Android release is published when the
-# Tessera release brings a firmware version this repository has not released yet; a release that changes only the
-# add-on moves tessera/ without one. Changes to upstream's main between its releases are not followed.
+# plugins.lock.json is written again from the plugins index (published with each Tessera release), the APKs are built
+# from it (android.yml), and only then does main move. An Android release is published when the Tessera release brings
+# a firmware version this repository has not released yet, or other plugins; a release that changes neither moves
+# tessera/ without one. Changes to upstream's main or the plugins index between Tessera's releases are not followed.
 #
 # A Tessera release that the Android build no longer fits fails here, with what changed (tools/android/build.py), and
 # main stays on the last release that built.
@@ -30,6 +31,8 @@ jobs:
       release: ${{ steps.bump.outputs.release }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - name: Latest Tessera release
         id: bump
         env:
@@ -45,15 +48,19 @@ jobs:
           fi
           firmware=$(curl -fsSL "https://raw.githubusercontent.com/${UPSTREAM}/${sha}/packages/core.yaml" \
             | sed -n 's/^  SCREEN_FIRMWARE_VERSION: "\(.*\)"$/\1/p')
-          release=false
-          gh release view "android-v${firmware}" > /dev/null 2>&1 || release=true
-          echo "Tessera ${tag} (firmware ${firmware}); release: ${release}"
           branch="tessera/${tag}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git update-index --cacheinfo "160000,${sha},tessera"
-          git commit -m "tessera/ on Tessera ${tag} (firmware ${firmware})"
+          git -C tessera fetch --quiet --depth 1 origin "$sha"
+          git -C tessera checkout --quiet "$sha"
+          python3 tools/android/plugin_lock.py
+          git add tessera plugins.lock.json
+          release=false
+          gh release view "android-v${firmware}" > /dev/null 2>&1 || release=true
+          git diff --cached --quiet -- plugins.lock.json || release=true
+          echo "Tessera ${tag} (firmware ${firmware}); release: ${release}"
+          git commit -m "tessera/ on Tessera ${tag} (firmware ${firmware}), its plugins"
           git push --force origin "$branch"
           echo "branch=${branch}" >> "$GITHUB_OUTPUT"
           echo "release=${release}" >> "$GITHUB_OUTPUT"

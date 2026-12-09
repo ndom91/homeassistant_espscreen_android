@@ -19,6 +19,8 @@ the part it looked for when a Tessera release changed its shape (host.shape_erro
 - every board is built lying down with no turn, at its panel's long side by its short side (a portrait panel that LVGL
   turns a quarter, as every 1280 x 800 board is, gives the same sizes: the looks take the long and the short side), and
   the touchscreen's transform is reset, since SDL reports the window's own coordinates;
+- Tessera plugins are built in: every plugin of plugins.lock.json (the plugins index at a Tessera release, the ones
+  that fit a tablet) as Tessera writes a screen's plugins file, so a tablet runs them as an ESP32 screen does;
 - with --panel and --inch, the board is drawn at a tablet's own resolution and density instead of the board's: the looks
   size everything in millimetres by the density (DISPLAY_DPI), so a tile, a letter and a key keep their size on the
   tablet's glass, drawn with all its pixels. The board still gives the grid and what the add-on knows of the screen.
@@ -32,6 +34,8 @@ android/app/src/main/cpp/CMakeLists.txt compiles everything for the NDK, and Gra
     .esphome/venv/bin/python tools/android/build.py --panel 1920x1200 --inch 10.1   a 10.1 inch 1920 x 1200 tablet
     .esphome/venv/bin/python tools/android/build.py --generate-only       only the C++ and firmware.cmake
     .esphome/venv/bin/python tools/android/build.py --host                a desktop program of the same sources
+    .esphome/venv/bin/python tools/android/build.py --plugins flip_clock  only that plugin (none: no plugins)
+    .esphome/venv/bin/python tools/android/build.py --lock-plugins        plugins.lock.json from the index, again
 
 Run it with the Python that has ESPHome (the version of Tessera's screen_manager/Dockerfile). Everything it writes lives
 under .esphome/android/ of this checkout.
@@ -53,6 +57,7 @@ REPO = HERE.parents[1]
 TREE = REPO / 'tessera' if (REPO / 'tessera' / 'packages' / 'core.yaml').is_file() else REPO
 sys.path.insert(0, str(TREE / 'tools' / 'render'))
 import host  # noqa: E402
+from plugin_lock import PLUGINS_EXCLUDE, PLUGINS_LOCK, chosen_plugins, lock_plugins, plugins_yaml  # noqa: E402
 
 WORK = REPO / '.esphome' / 'android'
 DEPS = WORK / 'deps'
@@ -148,9 +153,9 @@ def rewrite(text, pattern, replacement, what):
 class AndroidBuild(host.Build):
     """The host build of one board, changed into a screen: shown, with Home Assistant's clock, lying down."""
 
-    def __init__(self, item, name, friendly, backlight=True, panel=None, inch=None):
+    def __init__(self, item, name, friendly, backlight=True, panel=None, inch=None, plugins=()):
         super().__init__(item, tree=TREE, work=WORK / 'build')
-        self.name, self.friendly, self.backlight = name, friendly, backlight
+        self.name, self.friendly, self.backlight, self.plugins = name, friendly, backlight, list(plugins)
         self.panel, self.inch = panel, inch  # a tablet's own glass: (width, height) lying down, its diagonal
 
     def package(self):
@@ -192,6 +197,7 @@ class AndroidBuild(host.Build):
                         [('PANEL_W', width), ('PANEL_H', height), ('ROTATION_LANDSCAPE', 0), ('LVGL_ROTATION', 0)]
                         + glass + [(key, 'false') for key in transform])
         rel = f'host/{self.variant.key}'
+        plugin_packages, plugin_components = plugins_yaml(self.plugins)
         return f'''# Android build of {self.variant.key} (tools/android/build.py): core and board chain, hardware swapped for SDL.
 substitutions:
   FONT_DIR: "{self.tree / 'fonts'}"{lying}
@@ -200,12 +206,13 @@ packages:
   core: !include {rel}/packages/core.yaml
   board: !include {rel}/packages/boards/{self.variant.file}
   host_hw: !include {rel}/host-hw.yaml
-
+{plugin_packages}
 external_components:
   - source:
       type: local
       path: components
     components: [smart_display]
+{plugin_components}
 
 api:
   port: 6053
@@ -339,7 +346,15 @@ def main():
     parser.add_argument('--no-backlight', action='store_true', help='build a board that has no back_light light')
     parser.add_argument('--panel', help="a tablet's own resolution, WIDTHxHEIGHT (with --inch): drawn at it natively")
     parser.add_argument('--inch', type=float, help="the tablet's screen diagonal in inches, for its density")
+    parser.add_argument('--plugins', default='all',
+                        help=f'the plugins to build in: all (of {PLUGINS_LOCK.name}, but {PLUGINS_EXCLUDE.name}), '
+                             'none, or ids separated by commas')
+    parser.add_argument('--lock-plugins', action='store_true',
+                        help=f'write {PLUGINS_LOCK.name} from the plugins index, and nothing else')
     args = parser.parse_args()
+    if args.lock_plugins:
+        lock_plugins()
+        return
     panel = None
     if args.panel or args.inch:
         size = re.fullmatch(r'(\d{3,4})x(\d{3,4})', args.panel or '')
@@ -349,8 +364,10 @@ def main():
     if not NAME.fullmatch(args.name):
         raise SystemExit('--name: up to 24 lowercase letters, digits and dashes')
     item = host.variant(args.board)
+    plugins = chosen_plugins(args.plugins)
+    print(f'plugins: {", ".join(p["id"] for p in plugins) or "none"}')
     src, cflags, cxxflags, libraries = AndroidBuild(item, args.name, args.friendly, backlight=not args.no_backlight,
-                                                    panel=panel, inch=args.inch).generate()
+                                                    panel=panel, inch=args.inch, plugins=plugins).generate()
     cmake = firmware_cmake(src, cflags, cxxflags, libraries)
     print(f'firmware: {cmake}')
     if args.generate_only:

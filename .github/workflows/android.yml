@@ -19,6 +19,10 @@ on:
         description: Publish these APKs as a release
         type: boolean
         default: false
+      plugins:
+        description: The plugins to build in (all, none, or ids separated by commas); a release takes all
+        type: string
+        default: all
   workflow_call:
     inputs:
       ref:
@@ -120,6 +124,7 @@ jobs:
           TESSERA_KEY_PASSWORD: ${{ secrets.TESSERA_KEY_PASSWORD }}
         run: |
           .esphome/venv/bin/python tools/android/build.py ${{ matrix.board }} ${{ matrix.args }} --release \
+            --plugins "${{ (inputs.release || !inputs.plugins) && 'all' || inputs.plugins }}" \
             --version-code $(( $(date +%s) / 60 ))
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/tessera-screen-${{ matrix.size }}.apk"

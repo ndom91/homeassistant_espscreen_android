@@ -83,6 +83,29 @@ state across restarts.
   signed in on the tablet: remove the Google and Samsung accounts under **Settings > Accounts** first. Removing a device
   owner again means resetting the tablet, so try the plain Kiosk lock first.
 
+## Plugins
+
+[Tessera plugins](https://github.com/MaxGramser/tessera-plugins) are built into the app: every plugin of Tessera's
+index that works on a tablet, 32 today, both Tessera's own and the community's:
+`air_quality`, `av_wall_panel_controls`, `buienradar`, `cinema`, `code_lock`, `creality`, `custom_card`, `dwd_rain`, `electricity_price`, `energidata_price`, `energy_flow`, `film_stasera`, `flip_clock`, `ha_task_list`, `jellyfin`, `new_music`, `ora`, `ov_departures`, `photo_clock`, `photo_slideshow`, `picture_frame`, `plane_radar`, `scmt`, `select_buttons`, `status_tile`, `sweden_public_transport`, `swiss_departures`, `thermo_dial`, `timers`, `toothbrush`, `vinyl_deck`, `world_clock`.
+
+To use one, add it to the tablet on Tessera's **Plugins** page, as for any screen. Tessera can't build the app, so it
+offers a plugins file to paste; ignore it, since the plugin is already in the app. Within a few seconds Tessera shows
+the plugin as running on the tablet, and its tiles and screensavers are in the editor's library for the tablet.
+
+Left out, because a tablet app can't run them:
+
+- **Plugins for hardware:** voice, sound, the camera, Bluetooth, a board's relays (`voice_assist`, `tap_sound`,
+  `screen_camera`, `bt_proxy`, `guition_relays`).
+- **Plugins that need a value when the firmware is built,** such as a calendar or a sensor to follow (`waste_collection`,
+  `waste_overview`, `pollen`, `tankerkoenig`, `waze_traveltime`, `weather_warnings`, `wifi_qr`). An ESP32 screen gets
+  them built with your values; one app for everyone can't.
+
+The plugins come with each app release, at the versions Tessera's release came with. When a plugin gets a newer version
+in between, Tessera may say the tablet runs an older one until the next app release. Every bundled plugin's code runs
+in the app with full access to it, as it would on an ESP32 screen; Tessera's plugin index checks each one before it
+lists it. [plugins.lock.json](plugins.lock.json) lists what is in, and why the others are not.
+
 ## Updating
 
 Install the newer APK over the old one; the tablet keeps its name, its key and its settings. When Tessera offers a

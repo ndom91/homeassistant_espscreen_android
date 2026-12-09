@@ -1,0 +1,2 @@
+# Plugins of plugins.lock.json to leave out of the APKs, one id per line, while one does not build or work on Android.
+# Say why after a #, e.g.:  some_plugin  # needs a function bionic lacks; reported upstream

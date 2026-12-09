@@ -1,0 +1,309 @@
+{
+  "source": "https://github.com/MaxGramser/tessera-plugins",
+  "commit": "0745141208127c7fd70faa9066d9a61a1514847b",
+  "plugin_api": "0.32",
+  "plugins": [
+    {
+      "id": "air_quality",
+      "version": "0.1.1",
+      "api": "0.26",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/air_quality",
+      "sha": "37c3f2ef63375315dd9ef41ae1e70690f179f06c",
+      "label": "tessera"
+    },
+    {
+      "id": "av_wall_panel_controls",
+      "version": "0.1.1",
+      "api": "0.12",
+      "repo": "https://github.com/mrecosse/tessera-plugin-av-wall-panel-controls",
+      "path": ".",
+      "sha": "1b450eccd7fa20946612f2b02799a7f949466d89",
+      "label": "community"
+    },
+    {
+      "id": "buienradar",
+      "version": "0.6.0",
+      "api": "0.27",
+      "repo": "https://github.com/heronimonimo/tessera-buienradar",
+      "path": ".",
+      "sha": "3c73767dc177c8ed4dbc5126b7a1f2111da0bc7c",
+      "label": "community"
+    },
+    {
+      "id": "cinema",
+      "version": "0.2.0",
+      "api": "0.17",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/cinema",
+      "sha": "ae25258d1a8d96ae9d6a521ee313179532a7ea08",
+      "label": "tessera"
+    },
+    {
+      "id": "code_lock",
+      "version": "0.6.0",
+      "api": "0.15",
+      "repo": "https://github.com/mifricke/tessera-keypad",
+      "path": ".",
+      "sha": "6aab25fcffe60aedd96528ce6c3b5c682c54a87d",
+      "label": "community"
+    },
+    {
+      "id": "creality",
+      "version": "0.1.0",
+      "api": "0.15",
+      "repo": "https://github.com/willobarboza/plugins_tessera",
+      "path": "plugins/creality",
+      "sha": "82008832b0e6f9eb6d1ccf32ae5f9a45f0e0bfde",
+      "label": "community"
+    },
+    {
+      "id": "custom_card",
+      "version": "0.9.1",
+      "api": "0.26",
+      "repo": "https://github.com/stofle/tessera-plugin-custom-card",
+      "path": ".",
+      "sha": "e04d8e59249e7b8d1642cbba5a35af7e8633c011",
+      "label": "community"
+    },
+    {
+      "id": "dwd_rain",
+      "version": "1.2.1",
+      "api": "0.10",
+      "repo": "https://github.com/hflocki/tessera-dwd-rain",
+      "path": ".",
+      "sha": "6886f012ad0300bbb715b9943c49458934ebc2e1",
+      "label": "community"
+    },
+    {
+      "id": "electricity_price",
+      "version": "0.13.1",
+      "api": "0.26",
+      "repo": "https://github.com/heronimonimo/tessera-electricity-price",
+      "path": ".",
+      "sha": "21ca39425c752b177b42ff257a7421c4db787ae0",
+      "label": "community"
+    },
+    {
+      "id": "energidata_price",
+      "version": "0.6.1",
+      "api": "0.12",
+      "repo": "https://github.com/andware/tessera-energidata-price",
+      "path": ".",
+      "sha": "29d951b6835e57ad534f9e4c22d8385c87b25b2a",
+      "label": "community"
+    },
+    {
+      "id": "energy_flow",
+      "version": "2.5.1",
+      "api": "0.26",
+      "repo": "https://github.com/hflocki/tessera-energy",
+      "path": ".",
+      "sha": "59bac88437b4ad6cb8098ec48252f3e70270497a",
+      "label": "community"
+    },
+    {
+      "id": "film_stasera",
+      "version": "0.3.0",
+      "api": "0.8",
+      "repo": "https://github.com/alexcoscia/tessera-film-stasera",
+      "path": ".",
+      "sha": "178a0f9b356f825d11c103dc15964f5cabd55564",
+      "label": "community"
+    },
+    {
+      "id": "flip_clock",
+      "version": "0.2.0",
+      "api": "0.29",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/flip_clock",
+      "sha": "f4a72509aa4216bf7bb22858e639657291a3c823",
+      "label": "tessera"
+    },
+    {
+      "id": "ha_task_list",
+      "version": "0.4.0",
+      "api": "0.18",
+      "repo": "https://github.com/woldhek/tessera-plugin-task-list",
+      "path": ".",
+      "sha": "3afe08e919297889047883212357e00039428f87",
+      "label": "community"
+    },
+    {
+      "id": "jellyfin",
+      "version": "0.1.3",
+      "api": "0.17",
+      "repo": "https://github.com/willobarboza/plugins_tessera",
+      "path": "plugins/jellyfin",
+      "sha": "82008832b0e6f9eb6d1ccf32ae5f9a45f0e0bfde",
+      "label": "community"
+    },
+    {
+      "id": "new_music",
+      "version": "0.2.0",
+      "api": "0.17",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/new_music",
+      "sha": "ae25258d1a8d96ae9d6a521ee313179532a7ea08",
+      "label": "tessera"
+    },
+    {
+      "id": "ora",
+      "version": "1.1.1",
+      "api": "0.29",
+      "repo": "https://github.com/coolatos/tessera-plugin-ora",
+      "path": ".",
+      "sha": "22a6831b40cf0ffd4e40d0a1ba36f5fb02654dd7",
+      "label": "community"
+    },
+    {
+      "id": "ov_departures",
+      "version": "1.2.4",
+      "api": "0.7",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/ov_departures",
+      "sha": "d6a93b79c993c7eb908f1d48da41d17147eb31b7",
+      "label": "tessera"
+    },
+    {
+      "id": "photo_clock",
+      "version": "0.1.0",
+      "api": "0.14",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/photo_clock",
+      "sha": "9e1498bb64513cd4928dcfa69c2096ae46576e0c",
+      "label": "tessera"
+    },
+    {
+      "id": "photo_slideshow",
+      "version": "0.5.0",
+      "api": "0.14",
+      "repo": "https://github.com/djsmile-t/tessera-photo-slideshow",
+      "path": ".",
+      "sha": "36fed2b877ceb6d7f32138fda9e18ac3a1d3671c",
+      "label": "community"
+    },
+    {
+      "id": "picture_frame",
+      "version": "0.2.0",
+      "api": "0.17",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/picture_frame",
+      "sha": "f5d7da68d5f6d54de382741b1aaea47dfdb2a034",
+      "label": "tessera"
+    },
+    {
+      "id": "plane_radar",
+      "version": "0.4.0",
+      "api": "0.28",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/plane_radar",
+      "sha": "009ebb98f0a189ed2569d796a0bdefbc1447ed2e",
+      "label": "tessera"
+    },
+    {
+      "id": "scmt",
+      "version": "1.1.0",
+      "api": "0.26",
+      "repo": "https://github.com/schumey/scmt",
+      "path": ".",
+      "sha": "2fb7df9c6ea3020b4f65f9590ca4b1aeecacacfb",
+      "label": "community"
+    },
+    {
+      "id": "select_buttons",
+      "version": "0.1.1",
+      "api": "0.12",
+      "repo": "https://github.com/woldhek/tessera-plugin-select-buttons",
+      "path": ".",
+      "sha": "a286189d534d02df7eccb97049b339bb628bc9b2",
+      "label": "community"
+    },
+    {
+      "id": "status_tile",
+      "version": "1.2.3",
+      "api": "0.26",
+      "repo": "https://github.com/hflocki/tessera-status",
+      "path": ".",
+      "sha": "5741cf2aceb6faed40b368c39a70c9c843797bd3",
+      "label": "community"
+    },
+    {
+      "id": "sweden_public_transport",
+      "version": "0.2.2",
+      "api": "0.12",
+      "repo": "https://github.com/exhalesthlm/tessera-plugin-sweden-public-transport",
+      "path": ".",
+      "sha": "224b2d438523801cc2d46941c133bfde7ff76f88",
+      "label": "community"
+    },
+    {
+      "id": "swiss_departures",
+      "version": "1.1.0",
+      "api": "0.28",
+      "repo": "https://github.com/synergyx26/tessera-swiss-departures",
+      "path": ".",
+      "sha": "4d5408faa429cb7637a34256067c860f66187579",
+      "label": "community"
+    },
+    {
+      "id": "thermo_dial",
+      "version": "0.4.0",
+      "api": "0.15",
+      "repo": "https://github.com/alexcoscia/tessera-thermo-dial",
+      "path": ".",
+      "sha": "4ade665a3bd0c9fcdc0fe6c0242168ed021b7785",
+      "label": "community"
+    },
+    {
+      "id": "timers",
+      "version": "0.4.0",
+      "api": "0.12",
+      "repo": "https://github.com/heronimonimo/tessera-timers",
+      "path": ".",
+      "sha": "4c7497f261a6972568fb26e8387f0a7083bdbb59",
+      "label": "community"
+    },
+    {
+      "id": "toothbrush",
+      "version": "0.4.0",
+      "api": "0.15",
+      "repo": "https://github.com/heronimonimo/tessera-toothbrush",
+      "path": ".",
+      "sha": "984eab70384dc23da351dbd8b3d8122020bfb1ef",
+      "label": "community"
+    },
+    {
+      "id": "vinyl_deck",
+      "version": "0.1.0",
+      "api": "0.14",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/vinyl_deck",
+      "sha": "5af8e0524835d44394ecd4374c1d0847ddf72a2f",
+      "label": "tessera"
+    },
+    {
+      "id": "world_clock",
+      "version": "0.4.0",
+      "api": "0.4",
+      "repo": "https://github.com/stofle/tessera-plugin-world-clock",
+      "path": ".",
+      "sha": "3c5a23f86ef63d27a4f36e8acfe3e7c6d692f9e8",
+      "label": "community"
+    }
+  ],
+  "left_out": {
+    "bt_proxy": "needs hardware the app does not have: bluetooth",
+    "guition_relays": "made for certain boards",
+    "pollen": "needs a value when it is built: erle, hasel, esche, birke, graeser, roggen, beifuss, ambrosia",
+    "screen_camera": "needs hardware the app does not have: camera_sensor",
+    "tankerkoenig": "needs a value when it is built: prices",
+    "tap_sound": "needs hardware the app does not have: speaker",
+    "voice_assist": "needs hardware the app does not have: microphone, speaker, media_player",
+    "waste_collection": "needs a value when it is built: calendar",
+    "waste_overview": "needs a value when it is built: calendar",
+    "waze_traveltime": "needs a value when it is built: sensor",
+    "weather_warnings": "needs a value when it is built: dwd, dwd_advance",
+    "wifi_qr": "needs a value when it is built: wifi_ssid, wifi_password"
+  }
+}

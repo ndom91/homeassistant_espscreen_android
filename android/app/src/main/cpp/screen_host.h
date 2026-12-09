@@ -70,10 +70,14 @@ inline std::string lan_address() {
 #include <termios.h>
 #include <time.h>
 
-// Bionic's <sys/ioctl.h>, which ESPHome's socket headers include, brings the terminal flags of <termios.h> as macros,
-// and Tessera has names of its own among them (module_call.cpp's ECHO). Included here first, their include guards keep
-// later includes from defining them again; nothing in the firmware drives a terminal.
+// Bionic's headers bring Linux kernel macros whose names the firmware and its plugins use for their own: the terminal
+// flags of <termios.h>, through <sys/ioctl.h> (module_call.cpp's ECHO), and the clock limits of <linux/time.h>, through
+// <time.h> (the world_clock plugin's MAX_CLOCKS). Included here first, their include guards keep later includes from
+// defining them again; nothing in an app drives a terminal or a kernel clock table.
 #undef ECHO
+#undef MAX_CLOCKS
+#undef CLOCKS_MASK
+#undef CLOCKS_MONO
 
 #include <cerrno>
 #include <cstddef>

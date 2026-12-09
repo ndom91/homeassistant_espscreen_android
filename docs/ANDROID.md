@@ -9,6 +9,7 @@ and setting it up: [the README](../README.md).
 
 - `tessera/`: Tessera, a git submodule pinned to a Tessera release (a `screens-v*` tag). Nothing in it is changed.
 - `tools/android/build.py`: the build, from a board key to an APK.
+- `tools/android/plugin_lock.py`, `plugins.lock.json`, `plugins.exclude`: the Tessera plugins built in (below).
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and `screen_host.h`;
   `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
   the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`. The launcher icon
@@ -117,11 +118,40 @@ of the documentation range (RFC 5737), which sends nothing. On Android it also c
 - `settimeofday` and `clock_settime` fail with `EPERM`. Android's seccomp filter kills an app that sets the clock, and
   ESPHome sets it whenever Home Assistant sends the time. Android keeps its own clock right, and ESPHome logs the
   failure and keeps the time zone Home Assistant sent;
-- the terminal flags `<termios.h>` defines as macros (bionic's `<sys/ioctl.h>` brings them) are undefined, since
-  Tessera has names of its own among them (`ECHO`);
+- the Linux kernel macros bionic's headers bring are undefined where the firmware or a plugin has a name of its own
+  among them: the terminal flags of `<termios.h>` (Tessera's `ECHO`) and the clock limits of `<linux/time.h>` (the
+  `world_clock` plugin's `MAX_CLOCKS`);
 - `getifaddrs` is looked up while the app runs below Android 7, where the NDK hides it (ESPHome uses it only to pick an
   interface for IPv6 multicast);
 - `pthread_getname_np` is supplied below Android 8.
+
+## Plugins
+
+Tessera builds an ESP32 screen's firmware again when a plugin is added to it. It can't build the app, so the app has
+its plugins in it already, and two things make that work with no change to Tessera:
+
+- **Tessera doesn't build a screen it has no YAML profile for,** such as the tablet. Adding a plugin to it records the
+  plugin and offers the plugins file to paste (`Plugins.apply`, `own_yaml`).
+- **Whether a screen runs a plugin is read from its hello** (`runs()`): the hello of the app lists every plugin built in,
+  with its version, tiles and screensavers, and a plugin at the version Tessera knows is running.
+
+`plugins.lock.json` says which plugins go in. `tools/android/plugin_lock.py` writes it from Tessera's plugins index on
+its main (`MaxGramser/tessera-plugins`, published with each Tessera release): each plugin that fits a tablet, at the
+commit the index pins, and why each other one is left out. A plugin fits when it is for any board, needs no hardware
+feature and provides none (the host build has no audio, camera or Bluetooth), has no build-time input without a
+default (one app is built for everyone), is offered by the index, and is written for a plugin API this Tessera release
+offers (Tessera's own rule, `plugin_manifest.api_fits`). A plugin that needs another goes only together with it.
+`plugin_lock.py` needs only Python and Tessera's `plugin_manifest.py`, so the workflow that follows Tessera's releases
+writes the lock in the same commit that moves `tessera/`.
+
+`build.py` writes the plugins of the lock (`--plugins all`, the default, minus `plugins.exclude`; or `none`, or ids)
+into the Android package YAML the way Tessera writes a screen's plugins file (`Plugins.sidecar`): a remote package and
+a git external component per plugin, pinned to its commit. ESPHome fetches them while it writes the C++, and their
+components build with the rest. A plugin that stops the build goes into `plugins.exclude`, with a note of why, until it
+is fixed upstream.
+
+The hello grows with every plugin: 3.8 KB with 32. It goes back as the API's action response, which has no limit of
+its own, but it is worth watching as the index grows.
 
 ## Building
 
