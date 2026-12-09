@@ -1,7 +1,11 @@
 # Tessera for Android tablets
 
+<img src="docs/images/tessera-mark.svg" width="72" height="72" align="right" alt="Tessera logo">
+
 Turn a spare Android tablet into a [Tessera](https://github.com/MaxGramser/homeassistant_espscreen) screen
 for Home Assistant. Choose your tiles and pages in Tessera Screen Manager.
+
+**[Download the APK](https://github.com/ndom91/homeassistant_espscreen_android/releases/latest)** · [Setup](#1-install-tessera-screen) · [Troubleshooting](#troubleshooting)
 
 You'll need an ARM tablet running Android 5.0 or later on the same network as Home Assistant. Install and
 start Tessera Screen Manager in Home Assistant if you haven't already.
@@ -41,9 +45,13 @@ Under **Assets**, download the APK that matches your display.
 Check the tablet's specs if you're unsure of its resolution. For other resolutions, choose the closest
 match in shape. The app scales to fit and may leave bars at the edges.
 
-Open the APK and allow your browser or file manager to install it if Android asks. Google Play Protect may
-also show a **Harmful app** warning. If you trust the APK you downloaded from this repository's release,
-choose **Install anyway**. Open **Tessera Screen** and leave it running.
+Open the APK and allow your browser or file manager to install it if Android asks.
+
+> [!NOTE]
+> Google Play Protect may show a **Harmful app** warning. If you trust the APK you downloaded from this
+> repository's release, choose **Install anyway**.
+
+Open **Tessera Screen** and leave it running.
 
 ## 2. Add the tablet to Home Assistant
 
