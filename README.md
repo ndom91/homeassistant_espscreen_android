@@ -7,6 +7,24 @@ You'll need an ARM tablet running Android 5.0 or later on the same network as Ho
 start Tessera Screen Manager in Home Assistant if you haven't already.
 [Install Tessera Screen Manager](https://github.com/MaxGramser/homeassistant_espscreen/blob/main/docs/EASY_SETUP.md#1-install-tessera-screen-manager)
 
+## What you get
+
+- **Install without root.** Pick the APK for your display and install it on stock Android.
+- **Set up in Home Assistant.** Home Assistant discovers the tablet as an ESPHome device and sets up
+  encryption. Arrange tiles and pages in the Tessera editor and send layout changes over Wi-Fi.
+- **Update from Home Assistant.** The app checks for new releases automatically. Click **Install** on its
+  **Firmware** entity to get the matching APK and keep your settings and pairing. Android may ask you to
+  confirm on the tablet.
+- **Use bundled plugins.** Enable Flip Clock, Photo Slideshow, Tap Sound, and other compatible plugins
+  in Tessera. Plugin updates arrive with new APKs.
+- **Use the tablet's hardware.** Tessera controls the display brightness and reports battery level and
+  charging state to Home Assistant. The built-in speaker plays alerts and chimes, and a **Media Player**
+  entity handles music and announcements, including text-to-speech.
+- **Set it up as a wall panel.** Run it full-screen with standby dimming and night mode. Set it as Android's
+  Home app to launch after a reboot, and use **Kiosk lock** to keep it on screen.
+- **Builds follow Tessera releases.** Android updates ship when a Tessera release brings new screen
+  firmware or changes the bundled plugins.
+
 ## 1. Install Tessera Screen
 
 On the tablet, open the [latest release](https://github.com/ndom91/homeassistant_espscreen_android/releases/latest).
@@ -79,6 +97,8 @@ For a manual update, install the newer APK over the existing app to keep your se
 See the [build commands](docs/ANDROID.md#building) for custom resolutions and local installs.
 The [Android documentation](docs/ANDROID.md) describes the build and upstream release process.
 
-## License
+## License and thanks
 
 Tessera and this app are licensed under the [GNU Affero General Public License v3.0](LICENSE).
+
+Thanks to Max and the Tessera contributors for building Tessera and sharing the screen firmware this app runs.
