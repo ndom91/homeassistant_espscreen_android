@@ -236,12 +236,10 @@ class AndroidBuild(host.Build):
                             "speaker_feed.h's call of the speaker's play()")
         # Tessera's glass takes the host's (components/host_glass) beside a P4's and an S3's: the same API, its frame
         # buffer the copy of what the window shows, and the window drawn again where a P4 writes its cache back.
-        self.mirror_rewrite('glass.h', r'^#if \(defined\(GLASS_DSI\) \|\| defined\(GLASS_RGB\)\) && defined\(SCREEN_PICTURES\)$',
-                            '#if (defined(GLASS_DSI) || defined(GLASS_RGB) || defined(GLASS_HOST)) && defined(SCREEN_PICTURES)',
-                            "glass.h's gate of the glass API")
-        self.mirror_rewrite('glass_core.cpp', r'^#if \(defined\(GLASS_DSI\) \|\| defined\(GLASS_RGB\)\) && defined\(SCREEN_PICTURES\)$',
-                            '#if (defined(GLASS_DSI) || defined(GLASS_RGB) || defined(GLASS_HOST)) && defined(SCREEN_PICTURES)',
-                            "glass_core.cpp's gate")
+        for name in ('glass.h', 'glass_core.cpp'):
+            self.mirror_rewrite(name, r'^#if \(defined\(GLASS_DSI\) \|\| defined\(GLASS_RGB\)\) && defined\(SCREEN_PICTURES\)$',
+                                '#if (defined(GLASS_DSI) || defined(GLASS_RGB) || defined(GLASS_HOST)) && defined(SCREEN_PICTURES)',
+                                f"{name}'s gate of the glass API")
         self.mirror_rewrite('glass_core.cpp',
                             r'^(static void written\(uint16_t \*from, size_t bytes\) \{\n#if defined\(GLASS_DSI\)\n[^\n]*\n)#else\n',
                             r'\1#elif defined(GLASS_HOST)\n  (void) from;\n  (void) bytes;\n  void host_present();\n  host_present();\n#else\n',
@@ -281,10 +279,10 @@ class AndroidBuild(host.Build):
         board = (self.tree / 'packages' / 'boards' / self.variant.file).read_text()
         panel = [int(re.search(rf'(?m)^  {key}: "?(\d+)"?', board)[1]) for key in ('PANEL_W', 'PANEL_H')]
         width, height = max(panel), min(panel)
-        glass = []
+        density = []
         if self.panel:
             width, height = self.panel
-            glass = [('DISPLAY_DPI', math.hypot(width, height) / self.inch)]
+            density = [('DISPLAY_DPI', math.hypot(width, height) / self.inch)]
         self.size = (width, height)
         hw_path = mirror_root / 'host-hw.yaml'
         hw = rewrite(hw_path.read_text(), r'^      width: \d+\n      height: \d+\n',
@@ -293,7 +291,7 @@ class AndroidBuild(host.Build):
         sound = f'\n  BOOT_AUDIO: |-{BOOT_AUDIO}'
         lying = ''.join(f'\n  {key}: "{value}"' for key, value in
                         [('PANEL_W', width), ('PANEL_H', height), ('ROTATION_LANDSCAPE', 0), ('LVGL_ROTATION', 0)]
-                        + glass + [(key, 'false') for key in transform])
+                        + density + [(key, 'false') for key in transform])
         rel = f'host/{self.variant.key}'
         plugin_packages, plugin_components = plugins_yaml(self.plugins)
         return f'''# Android build of {self.variant.key} (tools/android/build.py): core and board chain, hardware swapped for SDL.

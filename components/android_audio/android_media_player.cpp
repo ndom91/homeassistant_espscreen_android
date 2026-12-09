@@ -1,7 +1,7 @@
 #include "android_media_player.h"
+#include "volume.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
@@ -11,8 +11,6 @@ namespace esphome::android_audio {
 using namespace media_player;
 
 static const char *const TAG = "android_audio.media_player";
-// The same decibel scale as the speaker's (android_speaker.cpp): 0 % is silent, 100 % full scale, 40 dB between.
-static constexpr float RANGE_DB = 40.0f;
 // How often Android's player is asked how it is doing while it plays: it ends or fails by itself.
 static constexpr uint32_t POLL_MS = 250;
 
@@ -39,10 +37,7 @@ void AndroidMediaPlayer::set_level(float volume) {
 }
 
 void AndroidMediaPlayer::apply_volume_() {
-  float gain = 0.0f;
-  if (!this->muted_ && this->volume > 0.0f)
-    gain = std::pow(10.0f, (this->volume - 1.0f) * RANGE_DB / 20.0f);
-  screen_host::media_volume(gain);
+  screen_host::media_volume(this->muted_ ? 0.0f : volume_gain(this->volume));
 }
 
 void AndroidMediaPlayer::show_(MediaPlayerState state) {

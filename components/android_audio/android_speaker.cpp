@@ -1,4 +1,5 @@
 #include "android_speaker.h"
+#include "volume.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,8 +10,6 @@
 namespace esphome::android_audio {
 
 static const char *const TAG = "android_audio";
-// How far the volume reaches down, in decibels, as a DAC's volume does: 0 % is silent, 100 % full scale.
-static constexpr float RANGE_DB = 40.0f;
 // How much sound the queue holds ahead of the device; more is refused, so a caller paces itself as with a DAC.
 static constexpr uint32_t QUEUE_MS = 500;
 // How long the speaker stays open with nothing to play. Closing holds the loop up for about 160 ms (SDL waits for its
@@ -100,7 +99,7 @@ size_t AndroidSpeaker::play(const uint8_t *data, size_t length) {
   take &= ~static_cast<size_t>(1);
   if (take == 0)
     return 0;
-  const float gain = this->is_silent_() ? 0.0f : std::pow(10.0f, (this->volume_ - 1.0f) * RANGE_DB / 20.0f);
+  const float gain = this->is_silent_() ? 0.0f : volume_gain(this->volume_);
   const auto *samples = reinterpret_cast<const int16_t *>(data);
   this->scaled_.resize(take / 2);
   for (size_t i = 0; i < this->scaled_.size(); ++i)

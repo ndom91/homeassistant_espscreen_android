@@ -1,7 +1,7 @@
 // What the ESPHome host platform lacks to be a screen on a general-purpose computer: its address on the network, and
-// on Android its mDNS announcement, its backlight, its media player, and the calls Android forbids or older releases lack (the MAC address
-// and the restart are android_main.cpp's). Force-included into every C++ source of the firmware by CMakeLists.txt, so the code ESPHome generates stays as
-// it writes it (docs/ANDROID.md).
+// on Android its mDNS announcement, its backlight, its media player, its updates, and the calls Android forbids or
+// older releases lack (the MAC address and the restart are android_main.cpp's). Force-included into every C++ source
+// of the firmware by CMakeLists.txt, so the code ESPHome generates stays as it writes it (docs/ANDROID.md).
 #pragma once
 
 #include <arpa/inet.h>
