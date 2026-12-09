@@ -113,8 +113,19 @@ lists it. [plugins.lock.json](plugins.lock.json) lists what is in, and why the o
 
 ## Updating
 
-Install the newer APK over the old one; the tablet keeps its name, its key and its settings. When Tessera offers a
-firmware **Update** for the tablet, skip it: the app is updated with a new APK instead.
+Home Assistant offers each new release: the tablet's **Firmware** update entity shows it with its notes, and
+**Install** downloads the APK for the tablet's size and installs it. The tablet keeps its name, its key and its
+settings, and the app starts again by itself.
+
+- **With the full kiosk** (the app is device owner) the update installs without a question.
+- **Otherwise** the tablet asks: the first time, to allow installs from Tessera Screen (Android's "Install unknown
+  apps"), then once per update. Someone has to be at the tablet to tap **Update**.
+
+Android installs an update only when it is signed with the same key as the app, so only this repository's releases
+can replace it. Installing a newer APK by hand over the old one works too.
+
+When Tessera offers a firmware **Update** for the tablet, skip it: that one is the ESP32 board's firmware, and the
+app's own update is the Firmware entity above.
 
 ## Troubleshooting
 

@@ -26,7 +26,7 @@ import org.libsdl.app.SDLActivity;
  * of the lock screen, as a screen on a wall is: only the firmware's own standby dims it. The firmware calls the static
  * methods below from its own thread (android_main.cpp) for what the ESPHome host platform cannot do on a tablet:
  * announce itself over mDNS, set the screen's brightness, restart, lock the tablet to the app (its Kiosk lock switch),
- * read the battery and play Home Assistant's media. Wi-Fi stays out of power saving while the app runs, as on
+ * read the battery, play Home Assistant's media and update the app. Wi-Fi stays out of power saving while the app runs, as on
  * Tessera's ESP32 screens, so Home Assistant's messages and a finger's actions do not wait for the access point's next
  * beacon.
  */
@@ -158,6 +158,22 @@ public class ScreenActivity extends SDLActivity {
 
     public static int mediaState() {
         return ScreenMedia.state();
+    }
+
+    // The app's updates (components/android_update): ScreenUpdate does them.
+    public static void updateCheck() {
+        ScreenUpdate.check();
+    }
+
+    public static void updateInstall() {
+        ScreenActivity screen = screen();
+        if (screen != null) {
+            ScreenUpdate.install(screen);
+        }
+    }
+
+    public static String updateStatus() {
+        return ScreenUpdate.status();
     }
 
     private static ScreenActivity screen() {

@@ -10,7 +10,8 @@
 // - Each install has a MAC address of its own, made on first start and kept in the app's storage; ESPHome reads it
 //   through get_mac_address_raw(), which replaces the host platform's (a MAC fixed in the build).
 // - What the host platform cannot do on a tablet goes to the activity (ScreenActivity.java) through JNI: the mDNS
-//   announcement, the screen brightness, the media player, and a restart, which relaunches the app instead of ending it.
+//   announcement, the screen brightness, the media player, the app's updates, and a restart, which relaunches the app
+//   instead of ending it.
 #include <SDL.h>
 #include <android/log.h>
 #include <jni.h>
@@ -191,6 +192,25 @@ void media_volume(float gain) { call_activity("mediaVolume", "(F)V", static_cast
 int media_state() {
   return with_activity("mediaState", "()I", static_cast<int>(MEDIA_IDLE),
                        [](JNIEnv *env, jclass type, jmethodID id) { return static_cast<int>(env->CallStaticIntMethod(type, id)); });
+}
+
+void update_check() { call_activity("updateCheck", "()V"); }
+
+void update_install() { call_activity("updateInstall", "()V"); }
+
+std::string update_status() {
+  return with_activity("updateStatus", "()Ljava/lang/String;", std::string(),
+                       [](JNIEnv *env, jclass type, jmethodID id) {
+                         auto text = static_cast<jstring>(env->CallStaticObjectMethod(type, id));
+                         std::string result;
+                         if (text != nullptr) {
+                           const char *chars = env->GetStringUTFChars(text, nullptr);
+                           result = chars;
+                           env->ReleaseStringUTFChars(text, chars);
+                           env->DeleteLocalRef(text);
+                         }
+                         return result;
+                       });
 }
 
 }  // namespace screen_host

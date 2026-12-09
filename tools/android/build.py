@@ -36,6 +36,8 @@ android/app/src/main/cpp/CMakeLists.txt compiles everything for the NDK, and Gra
     .esphome/venv/bin/python tools/android/build.py --host                a desktop program of the same sources
     .esphome/venv/bin/python tools/android/build.py --plugins flip_clock  only that plugin (none: no plugins)
     .esphome/venv/bin/python tools/android/build.py --lock-plugins        plugins.lock.json from the index, again
+    .esphome/venv/bin/python tools/android/build.py --release --release-tag android-v0.73.0 --update-repo OWNER/REPO
+                                                                          a release that updates itself (CI)
 
 Run it with the Python that has ESPHome (the version of Tessera's screen_manager/Dockerfile). Everything it writes lives
 under .esphome/android/ of this checkout.
@@ -96,6 +98,8 @@ BOOT_AUDIO = r'''
 #   sounds, the lift for a sound louder than the volume, the Volume row of the settings page;
 # - Home Assistant's media player of the tablet (ts_media_player, components/android_audio), for text-to-speech,
 #   announcements and music, at the same Volume;
+# - the Firmware update entity (components/android_update): Home Assistant offers the next release of the app and
+#   installs it;
 # - the settings saved every 10 s instead of ESPHome's 60, and at once when the app leaves the screen: Android ends an
 #   app without warning far more often than an ESP32 loses power, and the host platform keeps them only in its file.
 TABLET = r'''
@@ -125,6 +129,10 @@ interval:
 speaker:
   - platform: android_audio
     id: ts_speaker
+
+update:
+  - platform: android_update
+    name: "Firmware"
 
 media_player:
   - platform: android_audio
@@ -207,6 +215,7 @@ class AndroidBuild(host.Build):
         super().__init__(item, tree=TREE, work=WORK / 'build')
         self.name, self.friendly, self.backlight, self.plugins = name, friendly, backlight, list(plugins)
         self.panel, self.inch = panel, inch  # a tablet's own glass: (width, height) lying down, its diagonal
+        self.size = None  # the glass it is built for, (width, height) lying down: known once package() ran
 
     def components(self):
         super().components()
@@ -249,6 +258,7 @@ class AndroidBuild(host.Build):
         if self.panel:
             width, height = self.panel
             glass = [('DISPLAY_DPI', math.hypot(width, height) / self.inch)]
+        self.size = (width, height)
         hw_path = mirror_root / 'host-hw.yaml'
         hw = rewrite(hw_path.read_text(), r'^      width: \d+\n      height: \d+\n',
                      f'      width: {width}\n      height: {height}\n', 'the SDL display size of host-hw.yaml')
@@ -441,6 +451,9 @@ def main():
     parser.add_argument('--plugins', default='all',
                         help=f'the plugins to build in: all (of {PLUGINS_LOCK.name}, but {PLUGINS_EXCLUDE.name}), '
                              'none, or ids separated by commas')
+    parser.add_argument('--release-tag', default='',
+                        help='the GitHub release this APK is published as (android-v...): it updates itself from the next')
+    parser.add_argument('--update-repo', default='', help='OWNER/REPO whose releases the app updates itself from')
     parser.add_argument('--lock-plugins', action='store_true',
                         help=f'write {PLUGINS_LOCK.name} from the plugins index, and nothing else')
     args = parser.parse_args()
@@ -458,27 +471,37 @@ def main():
     item = host.variant(args.board)
     plugins = chosen_plugins(args.plugins)
     print(f'plugins: {", ".join(p["id"] for p in plugins) or "none"}')
-    src, cflags, cxxflags, libraries = AndroidBuild(item, args.name, args.friendly, backlight=not args.no_backlight,
-                                                    panel=panel, inch=args.inch, plugins=plugins).generate()
+    build = AndroidBuild(item, args.name, args.friendly, backlight=not args.no_backlight, panel=panel, inch=args.inch,
+                         plugins=plugins)
+    src, cflags, cxxflags, libraries = build.generate()
     cmake = firmware_cmake(src, cflags, cxxflags, libraries)
+    size = 'x'.join(map(str, build.size))
     print(f'firmware: {cmake}')
+    print(f'panel: {size}')
     if args.generate_only:
         return
     if args.host:
-        build = WORK / 'host-build'
-        subprocess.run(['cmake', '-S', str(REPO / 'android' / 'app' / 'src' / 'main' / 'cpp'), '-B', str(build),
+        out = WORK / 'host-build'
+        subprocess.run(['cmake', '-S', str(REPO / 'android' / 'app' / 'src' / 'main' / 'cpp'), '-B', str(out),
                         f'-DFIRMWARE_CMAKE={cmake}', '-DCMAKE_BUILD_TYPE=Release'], check=True)
-        subprocess.run(['cmake', '--build', str(build), '-j', str(os.cpu_count() or 4)], check=True)
-        print(f'program: {build / "tessera_screen"}')
+        subprocess.run(['cmake', '--build', str(out), '-j', str(os.cpu_count() or 4)], check=True)
+        print(f'program: {out / "tessera_screen"}')
         return
     sdl = fetch(f'https://github.com/libsdl-org/SDL/releases/download/release-{SDL_VERSION}/SDL2-{SDL_VERSION}.tar.gz',
                 DEPS / f'SDL2-{SDL_VERSION}')
     env = dict(os.environ, ANDROID_HOME=str(sdk_dir()))
     task = 'assembleRelease' if args.release else 'assembleDebug'
-    version = re.search(r'#define ESPHOME_PROJECT_VERSION "([^"]+)"', (src / 'esphome/core/defines.h').read_text())
+    # A release's version is its tag's, as Home Assistant's update entity compares it (ScreenUpdate.version:
+    # android-v0.73.0-16 is 0.73.0.16); a build that is no release has the firmware's.
+    if args.release_tag:
+        version = args.release_tag.removeprefix('android-v').replace('-', '.')
+    else:
+        found = re.search(r'#define ESPHOME_PROJECT_VERSION "([^"]+)"', (src / 'esphome/core/defines.h').read_text())
+        version = found[1] if found else '0.0.0'
     subprocess.run([str(REPO / 'android' / 'gradlew'), '-p', str(REPO / 'android'), task, f'-PfirmwareCmake={cmake}',
                     f'-PsdlDir={sdl}', f'-Pabis={args.abis}', f'-PversionCode={args.version_code}',
-                    f'-PversionName={version[1] if version else "0.0.0"}'], check=True, env=env)
+                    f'-PversionName={version}', f'-PreleaseTag={args.release_tag}',
+                    f'-PupdateRepo={args.update_repo}', f'-Ppanel={size}'], check=True, env=env)
     kind = 'release' if args.release else 'debug'
     print(f'apk: {REPO / "android/app/build/outputs/apk" / kind / f"app-{kind}.apk"}')
 

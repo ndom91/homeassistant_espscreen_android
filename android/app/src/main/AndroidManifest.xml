@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Starting the app when the tablet starts (BootReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Installing the app's own updates, from Home Assistant's Firmware entity (ScreenUpdate). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Cleartext HTTP: Home Assistant serves its text-to-speech and media over plain HTTP on most home networks, and
          the media player (ScreenMedia) streams from there. -->
@@ -44,8 +46,14 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- What Android says about an update's install (ScreenUpdate). -->
+        <receiver
+            android:name=".ScreenUpdate$Status"
+            android:exported="false" />
 
         <!-- The kiosk lock's device admin; it does anything only once made device owner (docs/ANDROID.md). -->
         <receiver

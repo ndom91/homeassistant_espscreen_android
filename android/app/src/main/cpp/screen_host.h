@@ -21,6 +21,16 @@ namespace screen_host {
 // it was last asked, so the state it has is older than the request.
 enum MediaState { MEDIA_BUSY = -1, MEDIA_IDLE = 0, MEDIA_PLAYING = 1, MEDIA_PAUSED = 2, MEDIA_ANNOUNCING = 3 };
 enum MediaCommand { MEDIA_RESUME = 1, MEDIA_PAUSE = 2, MEDIA_STOP_ANNOUNCEMENT = 3, MEDIA_STOP = 4 };
+// Where the app's update is, the same numbers as ScreenUpdate.java's.
+enum UpdatePhase {
+  UPDATE_IDLE = 0,
+  UPDATE_CHECKING = 1,
+  UPDATE_UP_TO_DATE = 2,
+  UPDATE_AVAILABLE = 3,
+  UPDATE_DOWNLOADING = 4,
+  UPDATE_INSTALLING = 5,
+  UPDATE_FAILED = 6,
+};
 
 #ifdef __ANDROID__
 // android_main.cpp, through the activity (ScreenActivity.java).
@@ -43,6 +53,12 @@ void media_play(const std::string &url, bool announcement);
 void media_command(int command);
 void media_volume(float gain);
 int media_state();
+// The app's updates (components/android_update, ScreenUpdate.java): a check of the latest release, its install, and
+// where they are: the phase, the progress (-1 or 0 to 100), the installed and the latest version, the release's URL
+// and its summary, one per line.
+void update_check();
+void update_install();
+std::string update_status();
 #else
 inline void announce(const std::string &, const std::string &, uint16_t, const std::vector<std::string> &) {}
 inline void backlight(float) {}
@@ -54,6 +70,9 @@ inline void media_play(const std::string &, bool) {}
 inline void media_command(int) {}
 inline void media_volume(float) {}
 inline int media_state() { return MEDIA_IDLE; }
+inline void update_check() {}
+inline void update_install() {}
+inline std::string update_status() { return "2\n-1\ndev\ndev\n\n"; }
 #endif
 
 // The address this machine reaches its network from: a UDP socket connected towards an address of the documentation

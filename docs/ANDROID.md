@@ -11,13 +11,14 @@ and setting it up: [the README](../README.md).
 - `tools/android/build.py`: the build, from a board key to an APK.
 - `tools/android/plugin_lock.py`, `plugins.lock.json`, `plugins.exclude`: the Tessera plugins built in (below).
 - `components/android_audio/`: the tablet's speaker as an ESPHome speaker, and its media player ("Sound", below).
+- `components/android_update/`: the app's own updates as Home Assistant's Firmware entity ("Updates", below).
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and `screen_host.h`;
   `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
   the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`. The launcher icon
   is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from Android 8.
 - `.github/workflows/android.yml` builds the APKs; `upstream.yml` follows Tessera's releases (below).
 
-`build.py` also works from inside Tessera's own tree (with `tools/android/`, `android/` and `components/android_audio/` copied in), so the app could
+`build.py` also works from inside Tessera's own tree (with `tools/android/`, `android/` and `components/` copied in), so the app could
 move into Tessera itself unchanged.
 
 ## From a board to an APK
@@ -215,6 +216,27 @@ On the Android emulator the API is on the emulator's own network: `adb forward t
 computer's loopback, and Home Assistant on another machine needs a relay from the computer's LAN address to that port.
 The emulator's mDNS does not reach the LAN.
 
+## Updates
+
+The app updates itself from Home Assistant, as an ESP32 screen does: a **Firmware** update entity
+(`components/android_update`, an ESPHome `update` platform) over `ScreenUpdate.java`, through `screen_host.h`.
+ESPHome's own `http_request` update builds for the ESP32 alone, and the NDK has no TLS for GitHub, so Android does
+the work.
+
+- **What an APK knows:** its release tag, the repository it follows and its panel size, as `BuildConfig` fields.
+  `android.yml` works the tag out in its first job and hands it, with `GITHUB_REPOSITORY`, to every APK build
+  (`--release-tag`, `--update-repo`); the size comes from the board or `--panel`, and the build checks it against the
+  asset's name. A build that is no release has no tag: it reports `dev` and offers nothing.
+- **The version Home Assistant compares** is the tag's, with its run number after a dot: `android-v0.73.0-16` is
+  `0.73.0.16`, also the app's `versionName`. With a dash Home Assistant would read a pre-release, older than `0.73.0`.
+- **The check** runs 30 s after the start, every 6 hours and on Home Assistant's check: GitHub's `releases/latest` of
+  the repository, the asset `tessera-screen-<W>x<H>.apk`, and any tag other than the APK's own is an update. The
+  release notes' first paragraph is the entity's summary.
+- **The install** streams the asset into a `PackageInstaller` session, with its progress on the entity. A device owner
+  installs silently; otherwise `ScreenUpdate.Status` shows Android's confirmation over the app. A failed or refused
+  install leaves the update available, with Android's reason as the summary. `BootReceiver` starts the new app on
+  `MY_PACKAGE_REPLACED`, and the `versionCode` (minutes since 1970) keeps every release above the last.
+
 ## Following Tessera
 
 `upstream.yml` runs every six hours. When Tessera's latest release is not the one `tessera/` is on, it moves `tessera/`
@@ -228,8 +250,8 @@ a fix, and `main` stays on the last release that built.
 
 ## What it does not do yet
 
-- **Firmware updates do not apply.** ESP Screen Manager offers the board's update; the app is updated by installing a
-  new APK.
+- **ESP Screen Manager's own Update** is the board's ESP32 firmware and does not apply; the app updates through its
+  Firmware entity ("Updates").
 - **The camera and the microphone** are left out. ESPHome's voice assistant builds for ESP32 alone; doorbell Talk and
   calls need the ESP32-P4's picture engine.
 - **The screen never switches off.** The firmware's standby dims it to the tablet's lowest brightness. Switching the
