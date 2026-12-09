@@ -1,7 +1,7 @@
-# How the Android app works
+# Building and maintaining the Android app
 
 The app is the Tessera screen firmware itself, built as an ESPHome host program and run inside SDL's Android shell. Home
-Assistant adds it through the ESPHome integration and ESP Screen Manager lists it like any other screen: the same tiles,
+Assistant adds it through the ESPHome integration and Tessera Screen Manager lists it like any other screen: the same tiles,
 pages, settings page and cards, drawn by the same C++ and LVGL as on an ESP32, with no change to the add-on. Installing
 and setting it up: [the README](../README.md).
 
@@ -189,7 +189,45 @@ of the documentation range (RFC 5737), which sends nothing. On Android it also c
   interface for IPv6 multicast);
 - `pthread_getname_np` is supplied below Android 8.
 
+## Kiosk setup
+
+Set Tessera Screen as Android's default Home app to launch it after a reboot. If another kiosk app manages the
+tablet, turn off its kiosk mode first. A tablet with a PIN or pattern may ask for it after a reboot.
+
+The **Kiosk lock** switch on the tablet's ESPHome device is off by default. On an ordinary tablet, Android asks
+you to pin the app. You can unpin it with Android's screen pinning gesture or by turning the switch off in Home
+Assistant. The switch keeps its state across restarts.
+
+For unattended use, you can make Tessera Screen the tablet's Android device owner. This requires an eligible
+tablet without signed-in accounts. Removing device-owner management can require a factory reset. Try ordinary
+screen pinning first.
+
+With USB debugging enabled and the tablet connected, run this from a computer with Android Platform Tools:
+
+```bash
+adb shell dpm set-device-owner dev.tessera.screen/.KioskAdmin
+```
+
+With device owner set, **Kiosk lock** pins the app without a prompt, hides the status bar and lock screen,
+and keeps the tablet awake while plugged in. Turn the switch off in Home Assistant for maintenance.
+
+The tablet exposes **Battery Level** and **Battery Charging** in Home Assistant. To show the battery on the
+tablet itself, choose **Add > Battery** in Tessera. Tessera's **Volume** setting under **Extras** controls app
+sounds and the Home Assistant media player. Set the tablet's Android media volume high enough to hear them.
+
 ## Plugins
+
+### Using bundled plugins
+
+Add a supported plugin to the tablet on Tessera's **Plugins** page. Tessera may offer a plugins file to paste.
+The app already includes the plugin, so you can close that prompt. After Tessera detects it, the plugin's
+tiles and screensavers appear in the editor.
+
+Bundled plugin versions change with app releases. If Tessera offers a newer version, the tablet keeps running
+its bundled version until you update the app. Bundled plugins run inside the app with its permissions.
+[Bundled versions and excluded plugins](../plugins.lock.json)
+
+### How plugins are bundled
 
 Tessera builds an ESP32 screen's firmware again when a plugin is added to it. It can't build the app, so the app has
 its plugins in it already, and two things make that work with no change to Tessera:
@@ -219,9 +257,28 @@ its own, but it is worth watching as the index grows.
 
 ## Building
 
-The README has the commands. You need the Android SDK with NDK 28.2 and CMake 3.31, a JDK 17, ESPHome in a Python
-environment (the version of `tessera/screen_manager/Dockerfile`), and SDL2's development files: ESPHome's SDL display asks
-`sdl2-config` while it checks the configuration, also for the Android build, which leaves its flags out.
+Install Python (CI uses 3.13), JDK 17, the Android SDK with NDK 28.2 and CMake 3.31, and the SDL2 development
+files (`brew install sdl2` or `apt install libsdl2-dev`). ESPHome uses `sdl2-config` to validate the display
+configuration.
+
+```bash
+git clone --recurse-submodules https://github.com/ndom91/homeassistant_espscreen_android.git
+cd homeassistant_espscreen_android
+version=$(sed -n 's|^FROM ghcr.io/esphome/esphome:\([^@]*\).*|\1|p' tessera/screen_manager/Dockerfile)
+python3 -m venv .esphome/venv
+.esphome/venv/bin/pip install "esphome==${version}"
+.esphome/venv/bin/python tools/android/build.py
+```
+
+The default build creates a 1280 × 800 debug APK. To build for a 1920 × 1200 tablet with a 10.1-inch display:
+
+```bash
+.esphome/venv/bin/python tools/android/build.py --panel 1920x1200 --inch 10.1
+```
+
+With USB debugging enabled, use `adb install -r path/to/app.apk` to install a downloaded or locally built APK
+from a computer. Read the firmware log with `adb logcat -s tessera`. Each tablet gets its own device identity. Clearing the app's data or
+uninstalling it clears that identity and pairing, so remove the old Home Assistant entry and add the tablet again.
 
 `build.py` options: a board key (`jc8012p4a1` by default), `--panel WIDTHxHEIGHT` with `--inch` for a tablet's own
 resolution and diagonal (the board's grid, drawn at the tablet's pixels; the density, `DISPLAY_DPI`, is the diagonal in
@@ -229,8 +286,8 @@ pixels over the one in inches, so everything keeps its size in millimetres), `--
 (`tessera-tablet`, "Tablet"), `--release`, `--abis` (`arm64-v8a,armeabi-v7a` by default), `--version-code`,
 `--generate-only` (only the C++ and `firmware.cmake`), and `--host`, which builds the same sources for the desktop with
 CMake and SDL2, to check them without a device. The APK is
-`android/app/build/outputs/apk/<debug|release>/app-<debug|release>.apk`. Everything the tool writes lives under
-`.esphome/android/`.
+`android/app/build/outputs/apk/<debug|release>/app-<debug|release>.apk`. The generated firmware and build
+dependencies live under `.esphome/android/`.
 
 A release is signed with the key `android/app/build.gradle` reads from `TESSERA_KEYSTORE`, `TESSERA_KEYSTORE_PASSWORD`,
 `TESSERA_KEY_ALIAS` and `TESSERA_KEY_PASSWORD`, else with the debug key; an update installs over an earlier APK only
@@ -256,23 +313,25 @@ the work.
 - **The check** runs 30 s after the start, every 6 hours and on Home Assistant's check: GitHub's `releases/latest` of
   the repository, the asset `tessera-screen-<W>x<H>.apk`, and any tag other than the APK's own is an update. The
   release notes' first paragraph is the entity's summary.
-- **The install** streams the asset into a `PackageInstaller` session, with its progress on the entity. A device owner
-  installs silently; otherwise `ScreenUpdate.Status` shows Android's confirmation over the app, after a first question
-  to allow installs from the app, and Google Play Protect may warn about a harmful app on top (tested on a tablet
-  without device owner: allow, **Update**, **Install anyway**). So without device owner an update needs someone at the
-  tablet. A failed or refused install leaves the update available, with Android's reason as the summary. `BootReceiver` starts the new app on
+- **The install** streams the asset into a `PackageInstaller` session, with its progress on the entity. Android skips
+  its installer confirmation for a device owner. On other tablets, `ScreenUpdate.Status` opens the Android
+  confirmation dialog. The first update also asks for permission to install from Tessera Screen. On a regular tablet, Play Protect can also show a harmful app warning after
+  you tap **Update**. The update needs someone at the tablet to respond to these prompts. Play Protect's
+  behavior in device-owner mode still needs a check on a physical tablet. A failed or refused install leaves
+  the update available, with Android's reason as the summary. `BootReceiver` starts the new app on
   `MY_PACKAGE_REPLACED`, and the `versionCode` (minutes since 1970) keeps every release above the last.
 
 ## Following Tessera
 
 `upstream.yml` runs every six hours. When Tessera's latest release is not the one `tessera/` is on, it moves `tessera/`
 to it on a branch (`tessera/screens-vX.Y.Z`), builds the APKs from that branch with `android.yml`, and only when they
-build moves `main` there. When the release's firmware (`SCREEN_FIRMWARE_VERSION` in Tessera's `packages/core.yaml`)
-has no Android release yet, the build publishes one, `android-v<firmware>`. A Tessera release that changes only the
-add-on moves `tessera/` without a release. Changes to Tessera's main branch between its releases are not followed.
+build moves `main` there. It publishes an Android release if the firmware version has no Android release yet
+or the bundled plugin lock changes. The workflow follows upstream release tags.
 
-When a Tessera release breaks the build, the workflow fails with the piece of Tessera that changed, the branch stays for
-a fix, and `main` stays on the last release that built.
+When a Tessera release breaks the build, the workflow leaves the branch in place for a fix. To update the
+submodule manually, fetch tags with `git -C tessera fetch --tags` and check out the desired tag with
+`git -C tessera checkout screens-vX.Y.Z`. Run `python3 tools/android/plugin_lock.py`, build the APKs, and commit
+the updated submodule and plugin lock together.
 
 ## What it does not do yet
 
