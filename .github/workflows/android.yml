@@ -97,8 +97,7 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
           submodules: true
 
-      # Gradle's downloads, ESPHome's wheels and libraries, and SDL are kept between runs: faster, and four jobs at once
-      # do not meet Maven Central's rate limit (429).
+      # Reuse Gradle, ESPHome and SDL downloads across runs to speed up the APK matrix and reduce registry requests.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -149,13 +148,16 @@ jobs:
       # The version code only ever rises (minutes since 1970), whichever workflow builds: Android installs an update only
       # over a lower one.
       - name: Build
+        # The explicit shell checks the build's exit status through the tee pipeline.
+        shell: bash
         env:
+          TESSERA_BUILD_PLUGINS: ${{ (inputs.release || !inputs.plugins) && 'all' || inputs.plugins }}
           TESSERA_KEYSTORE_PASSWORD: ${{ secrets.TESSERA_KEYSTORE_PASSWORD }}
           TESSERA_KEY_ALIAS: ${{ secrets.TESSERA_KEY_ALIAS }}
           TESSERA_KEY_PASSWORD: ${{ secrets.TESSERA_KEY_PASSWORD }}
         run: |
           .esphome/venv/bin/python tools/android/build.py ${{ matrix.board }} ${{ matrix.args }} --release \
-            --plugins "${{ (inputs.release || !inputs.plugins) && 'all' || inputs.plugins }}" \
+            --plugins="$TESSERA_BUILD_PLUGINS" \
             --version-code $(( $(date +%s) / 60 )) \
             --release-tag "${{ needs.tag.outputs.tag }}" --update-repo "${{ github.repository }}" | tee build.log
           # The app looks for the APK named for the size it was built for.
