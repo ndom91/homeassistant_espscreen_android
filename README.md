@@ -25,7 +25,9 @@ Not sure? Your resolution is in the tablet's specifications. The 1920 x 1200 APK
 tablet; the 1280 x 800 one works on it too, scaled up. Another shape works with bars at the edges. A tablet of another
 size can get an APK of its own with `--panel` and `--inch` (docs/ANDROID.md).
 
-Open the APK on the tablet and allow your browser or file manager to install apps when Android asks. From a computer,
+Open the APK on the tablet and allow your browser or file manager to install apps when Android asks. Google Play
+Protect may then call it a harmful app: it does not know an app from outside the Play Store, and this one can start at
+boot, be the home app and install its own updates. Choose **Install anyway**. From a computer,
 `adb install tessera-screen-1280x800.apk` does the same. Start **Tessera Screen**: it shows "Waiting for Home
 Assistant".
 
@@ -117,9 +119,11 @@ Home Assistant offers each new release: the tablet's **Firmware** update entity 
 **Install** downloads the APK for the tablet's size and installs it. The tablet keeps its name, its key and its
 settings, and the app starts again by itself.
 
-- **With the full kiosk** (the app is device owner) the update installs without a question.
-- **Otherwise** the tablet asks: the first time, to allow installs from Tessera Screen (Android's "Install unknown
-  apps"), then once per update. Someone has to be at the tablet to tap **Update**.
+- **Without the full kiosk** an update is not fully automatic: someone has to be at the tablet. The first time,
+  Android asks to allow installs from Tessera Screen (**Install unknown apps**). Then, for every update, it asks to
+  confirm with **Update**, and Play Protect may warn about a harmful app again: choose **Install anyway**.
+- **With the full kiosk** (the app is device owner) Android installs an update without asking. Whether Play Protect
+  still warns then is not tested on a real tablet yet.
 
 Android installs an update only when it is signed with the same key as the app, so only this repository's releases
 can replace it. Installing a newer APK by hand over the old one works too.

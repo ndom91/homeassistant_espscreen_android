@@ -257,8 +257,10 @@ the work.
   the repository, the asset `tessera-screen-<W>x<H>.apk`, and any tag other than the APK's own is an update. The
   release notes' first paragraph is the entity's summary.
 - **The install** streams the asset into a `PackageInstaller` session, with its progress on the entity. A device owner
-  installs silently; otherwise `ScreenUpdate.Status` shows Android's confirmation over the app. A failed or refused
-  install leaves the update available, with Android's reason as the summary. `BootReceiver` starts the new app on
+  installs silently; otherwise `ScreenUpdate.Status` shows Android's confirmation over the app, after a first question
+  to allow installs from the app, and Google Play Protect may warn about a harmful app on top (tested on a tablet
+  without device owner: allow, **Update**, **Install anyway**). So without device owner an update needs someone at the
+  tablet. A failed or refused install leaves the update available, with Android's reason as the summary. `BootReceiver` starts the new app on
   `MY_PACKAGE_REPLACED`, and the `versionCode` (minutes since 1970) keeps every release above the last.
 
 ## Following Tessera
