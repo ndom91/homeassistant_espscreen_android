@@ -1,5 +1,5 @@
 // What the ESPHome host platform lacks to be a screen on a general-purpose computer: its address on the network, and
-// on Android its mDNS announcement, its backlight, and the calls Android forbids or older releases lack (the MAC address
+// on Android its mDNS announcement, its backlight, its media player, and the calls Android forbids or older releases lack (the MAC address
 // and the restart are android_main.cpp's). Force-included into every C++ source of the firmware by CMakeLists.txt, so the code ESPHome generates stays as
 // it writes it (docs/ANDROID.md).
 #pragma once
@@ -17,6 +17,11 @@
 
 namespace screen_host {
 
+// The media player's states and commands, the same numbers as ScreenMedia.java's. BUSY: Android has not yet done what
+// it was last asked, so the state it has is older than the request.
+enum MediaState { MEDIA_BUSY = -1, MEDIA_IDLE = 0, MEDIA_PLAYING = 1, MEDIA_PAUSED = 2, MEDIA_ANNOUNCING = 3 };
+enum MediaCommand { MEDIA_RESUME = 1, MEDIA_PAUSE = 2, MEDIA_STOP_ANNOUNCEMENT = 3, MEDIA_STOP = 4 };
+
 #ifdef __ANDROID__
 // android_main.cpp, through the activity (ScreenActivity.java).
 // One mDNS service of the screen, as ESPHome's mDNS component compiled it: `type` such as "_esphomelib._tcp", TXT
@@ -32,6 +37,12 @@ bool battery_charging();
 // Whether the app asked for the settings to be saved now (it left the screen, and Android may end it any moment);
 // true once per request.
 bool take_save();
+// The media player (components/android_audio, ScreenMedia.java): a URL to play, as music or as an announcement over
+// it; a MediaCommand; the gain of both, 0 to 1; and its MediaState.
+void media_play(const std::string &url, bool announcement);
+void media_command(int command);
+void media_volume(float gain);
+int media_state();
 #else
 inline void announce(const std::string &, const std::string &, uint16_t, const std::vector<std::string> &) {}
 inline void backlight(float) {}
@@ -39,6 +50,10 @@ inline void kiosk_lock(bool) {}
 inline int battery_level() { return -1; }
 inline bool battery_charging() { return false; }
 inline bool take_save() { return false; }
+inline void media_play(const std::string &, bool) {}
+inline void media_command(int) {}
+inline void media_volume(float) {}
+inline int media_state() { return MEDIA_IDLE; }
 #endif
 
 // The address this machine reaches its network from: a UDP socket connected towards an address of the documentation

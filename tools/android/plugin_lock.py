@@ -20,8 +20,9 @@ import plugin_manifest  # noqa: E402
 PLUGINS_REPO = 'MaxGramser/tessera-plugins'
 PLUGINS_LOCK = REPO / 'plugins.lock.json'
 PLUGINS_EXCLUDE = REPO / 'plugins.exclude'
-# The hardware of plugin_manifest.FEATURES the app gives a plugin: the tablet's speaker (components/android_audio).
-APP_FEATURES = ('speaker',)
+# The hardware of plugin_manifest.FEATURES the app gives a plugin: the tablet's speaker and its media player
+# (components/android_audio).
+APP_FEATURES = ('speaker', 'media_player')
 
 
 def plugins_yaml(plugins):

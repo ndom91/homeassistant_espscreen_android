@@ -10,7 +10,7 @@ and setting it up: [the README](../README.md).
 - `tessera/`: Tessera, a git submodule pinned to a Tessera release (a `screens-v*` tag). Nothing in it is changed.
 - `tools/android/build.py`: the build, from a board key to an APK.
 - `tools/android/plugin_lock.py`, `plugins.lock.json`, `plugins.exclude`: the Tessera plugins built in (below).
-- `components/android_audio/`: the tablet's speaker as an ESPHome speaker ("Sound", below).
+- `components/android_audio/`: the tablet's speaker as an ESPHome speaker, and its media player ("Sound", below).
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and `screen_host.h`;
   `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
   the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`. The launcher icon
@@ -128,6 +128,22 @@ louder than the volume, and a **Volume** number (80 % at first) with its row on 
   `speaker_feed.h` asks for `play()` with a FreeRTOS wait that ESPHome's speaker has on ESP32 alone; the mirror's copy
   calls the `play()` without one, which on the host never waits anyway.
 
+Home Assistant's media player of the tablet, `ts_media_player` ("Media Player"), is a `media_player` platform of the
+same component. ESPHome's own (the speaker media player) needs its ESP32 decoders, so this one hands Home Assistant's
+URLs to Android's `MediaPlayer` (`ScreenMedia.java`, through `screen_host.h`), which decodes and streams them. It
+announces no formats, so Home Assistant sends each URL as it is, without transcoding.
+
+- **Two players:** the music, and an announcement, which pauses the music while it speaks. Music that Home Assistant
+  paused stays paused after an announcement.
+- **One volume.** Its volume is the Volume number: a change on either side moves the other. Android's players get it
+  on the speaker's 40 dB scale. Mute silences the media player alone.
+- **The state** comes from Android, asked every 250 ms while something plays; Android says "busy" until it has done
+  what it was last asked, so a poll right after a request keeps the state the request set. ESPHome reports an
+  announcement to Home Assistant as playing, as on every ESPHome device.
+- **Cleartext HTTP** is allowed (`usesCleartextTraffic`): Home Assistant serves its text-to-speech over plain HTTP on
+  most home networks.
+- A URL that fails goes back to idle when Android gives up on it, which with its own HTTP retries takes about 10 s.
+
 The activity itself shows in front of the lock screen and turns the screen on when it starts (`setShowWhenLocked`,
 `setTurnScreenOn`, and the window flags below Android 8.1), asks a lock without a PIN to go away
 (`requestDismissKeyguard`), keeps the screen on (`FLAG_KEEP_SCREEN_ON`), and hides the system bars again when a swipe
@@ -161,7 +177,7 @@ its plugins in it already, and two things make that work with no change to Tesse
 `plugins.lock.json` says which plugins go in. `tools/android/plugin_lock.py` writes it from Tessera's plugins index on
 its main (`MaxGramser/tessera-plugins`, published with each Tessera release): each plugin that fits a tablet, at the
 commit the index pins, and why each other one is left out. A plugin fits when it is for any board, needs no hardware
-feature but those the app has (`APP_FEATURES`: the speaker) and provides none, has no build-time input without a
+feature but those the app has (`APP_FEATURES`: the speaker and the media player) and provides none, has no build-time input without a
 default (one app is built for everyone), is offered by the index, and is written for a plugin API this Tessera release
 offers (Tessera's own rule, `plugin_manifest.api_fits`). A plugin that needs another goes only together with it.
 `plugin_lock.py` needs only Python and Tessera's `plugin_manifest.py`, so the workflow that follows Tessera's releases
@@ -214,8 +230,8 @@ a fix, and `main` stays on the last release that built.
 
 - **Firmware updates do not apply.** ESP Screen Manager offers the board's update; the app is updated by installing a
   new APK.
-- **The camera, the microphone and Home Assistant's media player** are left out. ESPHome's media player and voice
-  assistant build for ESP32 alone; doorbell Talk and calls need the ESP32-P4's picture engine.
+- **The camera and the microphone** are left out. ESPHome's voice assistant builds for ESP32 alone; doorbell Talk and
+  calls need the ESP32-P4's picture engine.
 - **The screen never switches off.** The firmware's standby dims it to the tablet's lowest brightness. Switching the
   panel off would need a way to switch it on again by touch, which Android does not give an app.
 - **Very short taps can be missed.** ESPHome's SDL touchscreen reads the pointer every 20 ms, and a tap shorter than

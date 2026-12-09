@@ -307,7 +307,7 @@
     "pollen": "needs a value when it is built: erle, hasel, esche, birke, graeser, roggen, beifuss, ambrosia",
     "screen_camera": "brings hardware of its own: camera",
     "tankerkoenig": "needs a value when it is built: prices",
-    "voice_assist": "needs hardware the app does not have: microphone, media_player",
+    "voice_assist": "needs hardware the app does not have: microphone",
     "waste_collection": "needs a value when it is built: calendar",
     "waste_overview": "needs a value when it is built: calendar",
     "waze_traveltime": "needs a value when it is built: sensor",

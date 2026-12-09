@@ -94,6 +94,8 @@ BOOT_AUDIO = r'''
 # - the tablet's speaker as the firmware's (ts_speaker, components/android_audio), with a Volume and the bindings a
 #   speaker-only board makes (tessera/packages/features/chip-speaker.yaml): the doorbell's chime, alert and plugin
 #   sounds, the lift for a sound louder than the volume, the Volume row of the settings page;
+# - Home Assistant's media player of the tablet (ts_media_player, components/android_audio), for text-to-speech,
+#   announcements and music, at the same Volume;
 # - the settings saved every 10 s instead of ESPHome's 60, and at once when the app leaves the screen: Android ends an
 #   app without warning far more often than an ESP32 loses power, and the host platform keeps them only in its file.
 TABLET = r'''
@@ -124,6 +126,17 @@ speaker:
   - platform: android_audio
     id: ts_speaker
 
+media_player:
+  - platform: android_audio
+    id: ts_media_player
+    name: "Media Player"
+    # Its volume is the Volume below: a change in Home Assistant's media player moves that one.
+    on_state:
+      - lambda: |-
+          float level = roundf(id(ts_media_player).volume * 100.0f);
+          if (level != id(ts_speaker_volume).state)
+            id(ts_speaker_volume).make_call().set_value(level).perform();
+
 number:
   - platform: template
     id: ts_speaker_volume
@@ -138,7 +151,9 @@ number:
     restore_value: true
     optimistic: true
     on_value:
-      - lambda: 'id(ts_speaker).set_volume(x / 100.0f);'
+      - lambda: |-
+          id(ts_speaker).set_volume(x / 100.0f);
+          id(ts_media_player).set_level(x / 100.0f);
 
 switch:
   - platform: template

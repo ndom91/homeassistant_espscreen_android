@@ -25,9 +25,10 @@ import org.libsdl.app.SDLActivity;
  * The screen: SDL's activity, whose native side (libmain.so) is the screen firmware. Kept on, full screen and in front
  * of the lock screen, as a screen on a wall is: only the firmware's own standby dims it. The firmware calls the static
  * methods below from its own thread (android_main.cpp) for what the ESPHome host platform cannot do on a tablet:
- * announce itself over mDNS, set the screen's brightness, restart, lock the tablet to the app (its Kiosk lock switch)
- * and read the battery. Wi-Fi stays out of power saving while the app runs, as on Tessera's ESP32 screens, so Home
- * Assistant's messages and a finger's actions do not wait for the access point's next beacon.
+ * announce itself over mDNS, set the screen's brightness, restart, lock the tablet to the app (its Kiosk lock switch),
+ * read the battery and play Home Assistant's media. Wi-Fi stays out of power saving while the app runs, as on
+ * Tessera's ESP32 screens, so Home Assistant's messages and a finger's actions do not wait for the access point's next
+ * beacon.
  */
 public class ScreenActivity extends SDLActivity {
     private static final String TAG = "tessera";
@@ -139,6 +140,24 @@ public class ScreenActivity extends SDLActivity {
         if (keyguard != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             keyguard.requestDismissKeyguard(this, null);
         }
+    }
+
+    // The media player (components/android_audio): ScreenMedia does it. Here because the firmware's thread finds the
+    // activity's class only (android_main.cpp, with_activity).
+    public static void mediaPlay(String url, boolean announcement) {
+        ScreenMedia.play(url, announcement);
+    }
+
+    public static void mediaCommand(int command) {
+        ScreenMedia.command(command);
+    }
+
+    public static void mediaVolume(float gain) {
+        ScreenMedia.volume(gain);
+    }
+
+    public static int mediaState() {
+        return ScreenMedia.state();
     }
 
     private static ScreenActivity screen() {

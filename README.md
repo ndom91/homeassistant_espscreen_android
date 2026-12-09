@@ -56,7 +56,9 @@ Out of the box, the app:
   **Battery Level** and **Battery Charging** sensors for automations;
 - **plays Tessera's sounds** through the tablet's speaker: an alert's sound and a doorbell's chime chosen in Tessera,
   and the sounds of plugins such as `tap_sound`. **Volume** is under **Extras** on the tablet's settings page and a
-  number in Home Assistant. It is the app's own level, on top of the tablet's media volume, so leave that one up.
+  number in Home Assistant. It is the app's own level, on top of the tablet's media volume, so leave that one up;
+- **is a media player in Home Assistant** (**Media Player**): text-to-speech, announcements, music and radio play on
+  the tablet. An announcement pauses the music, which carries on after it. It plays at the same **Volume**.
 
 Then:
 
