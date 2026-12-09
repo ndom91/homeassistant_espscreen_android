@@ -101,8 +101,15 @@ BOOT_AUDIO = r'''
 # - the Firmware update entity (components/android_update): Home Assistant offers the next release of the app and
 #   installs it;
 # - the settings saved every 10 s instead of ESPHome's 60, and at once when the app leaves the screen: Android ends an
-#   app without warning far more often than an ESP32 loses power, and the host platform keeps them only in its file.
+#   app without warning far more often than an ESP32 loses power, and the host platform keeps them only in its file;
+# - Tessera's motion (tessera/docs/MOTION.md) through a glass of the host's (components/host_glass): dims laid on the
+#   picture in place.
 TABLET = r'''
+# LVGL draws RGB565 in the CPU's own byte order: ESPHome's SDL display copies such a strip into its texture at once,
+# and draws any other a pixel at a time (sdl_esphome.cpp). Without a byte order of the display, LVGL's is big-endian.
+lvgl:
+  byte_order: little_endian
+
 mdns:
   id: screen_mdns
 
@@ -125,6 +132,10 @@ interval:
                                   std::string(MDNS_STR_ARG(service.service_type)) + "." + MDNS_STR_ARG(service.proto),
                                   service.port.value(), txt);
           }
+
+host_glass:
+  lvgl_id: screen_lvgl
+  display_id: my_display
 
 speaker:
   - platform: android_audio
@@ -221,11 +232,27 @@ class AndroidBuild(host.Build):
         super().components()
         # Every sound reaches the speaker through speaker_feed.h, which asks for play() with a FreeRTOS wait that
         # ESPHome's Speaker has on ESP32 alone; the host's play() never waits, so the call without one is the same.
-        feed = self.work / 'components' / 'smart_display' / 'speaker_feed.h'
-        text = rewrite(feed.read_text(), r'return speaker\.play\(data, length, 0\);', 'return speaker.play(data, length);',
-                       "speaker_feed.h's call of the speaker's play()")
-        feed.unlink()
-        feed.write_text(text)
+        self.mirror_rewrite('speaker_feed.h', r'return speaker\.play\(data, length, 0\);', 'return speaker.play(data, length);',
+                            "speaker_feed.h's call of the speaker's play()")
+        # Tessera's glass takes the host's (components/host_glass) beside a P4's and an S3's: the same API, its frame
+        # buffer the copy of what the window shows, and the window drawn again where a P4 writes its cache back.
+        self.mirror_rewrite('glass.h', r'^#if \(defined\(GLASS_DSI\) \|\| defined\(GLASS_RGB\)\) && defined\(SCREEN_PICTURES\)$',
+                            '#if (defined(GLASS_DSI) || defined(GLASS_RGB) || defined(GLASS_HOST)) && defined(SCREEN_PICTURES)',
+                            "glass.h's gate of the glass API")
+        self.mirror_rewrite('glass_core.cpp', r'^#if \(defined\(GLASS_DSI\) \|\| defined\(GLASS_RGB\)\) && defined\(SCREEN_PICTURES\)$',
+                            '#if (defined(GLASS_DSI) || defined(GLASS_RGB) || defined(GLASS_HOST)) && defined(SCREEN_PICTURES)',
+                            "glass_core.cpp's gate")
+        self.mirror_rewrite('glass_core.cpp',
+                            r'^(static void written\(uint16_t \*from, size_t bytes\) \{\n#if defined\(GLASS_DSI\)\n[^\n]*\n)#else\n',
+                            r'\1#elif defined(GLASS_HOST)\n  (void) from;\n  (void) bytes;\n  void host_present();\n  host_present();\n#else\n',
+                            "glass_core.cpp's write-back after a veil")
+
+    def mirror_rewrite(self, name, pattern, replacement, what):
+        """One rewrite of a file of the mirror's smart_display; the mirror's files are links into Tessera's tree."""
+        path = self.work / 'components' / 'smart_display' / name
+        text = rewrite(path.read_text(), pattern, replacement, what)
+        path.unlink()
+        path.write_text(text)
 
     def package(self):
         super().package()  # writes the host mirror of the board's chain; its render harness text is not used

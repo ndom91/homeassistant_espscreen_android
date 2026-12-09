@@ -78,6 +78,8 @@ else()
   list(JOIN LIBRARY_TARGETS "," LIBRARY_GROUP)
   target_link_libraries(${TARGET} PRIVATE "$<LINK_GROUP:RESCAN,${LIBRARY_GROUP}>")
 endif()
-target_include_directories(${TARGET} PRIVATE ${FIRMWARE_SRC} ${LIBRARY_INCLUDES})
+# esp_shims: the few ESP-IDF headers Tessera's glass includes (components/host_glass). Last, and nothing else of the host
+# build includes them: their users are ESP32-only.
+target_include_directories(${TARGET} PRIVATE ${FIRMWARE_SRC} ${LIBRARY_INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR}/esp_shims)
 target_compile_options(${TARGET} PRIVATE ${FLAGS}
                        "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/screen_host.h>")

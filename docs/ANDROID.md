@@ -12,6 +12,7 @@ and setting it up: [the README](../README.md).
 - `tools/android/plugin_lock.py`, `plugins.lock.json`, `plugins.exclude`: the Tessera plugins built in (below).
 - `components/android_audio/`: the tablet's speaker as an ESPHome speaker, and its media player ("Sound", below).
 - `components/android_update/`: the app's own updates as Home Assistant's Firmware entity ("Updates", below).
+- `components/host_glass/`: Tessera's glass for the SDL display, for its motion layer ("Display", below).
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and `screen_host.h`;
   `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
   the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`. The launcher icon
@@ -106,6 +107,29 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
   Android clear the app's task, which closed the app at every start), so nothing asks, and disables the keyguard and the
   status bar and sets "stay awake while plugged in". Off stops lock task and undoes the rest.
 - **The battery.** `batteryLevel()` and `batteryCharging()` read Android's sticky battery broadcast.
+
+### Display
+
+ESPHome's SDL display draws into a texture in software. Two changes make it closer to a P4's glass:
+
+- **Byte order.** Without one from the display, ESPHome's LVGL takes big-endian RGB565, and the SDL display copies only
+  little-endian RGB565 straight into its texture; everything else it draws a pixel at a time. The Android package sets
+  `lvgl: byte_order: little_endian`. On the emulator a redraw that is mostly the copy to the window went from 110 to
+  250 ms down to 90 to 100 ms; a redraw of every card, which is LVGL's own drawing, stays about 300 ms.
+- **A glass of the host's** (`components/host_glass`). Tessera's motion layer (`tessera/docs/MOTION.md`) lays a dim on
+  the glass itself when the firmware may write the frame buffer (`glass::direct()`), as on a P4 or an S3 with an RGB
+  panel. The SDL display has no frame buffer the firmware may write, so `host_glass` keeps one: a copy of every pixel
+  LVGL flushes (its flush is wrapped), which is what the window shows. Tessera's veil writes into the copy and
+  `host_present()` puts it in the window, after each of its four passes. A turned LVGL (ESPHome turns the flush) or a
+  copy that is not whole yet leaves the veil off, and LVGL draws the dim as before. With it `hw::caps().motion` is
+  true, and a veil over the whole 1280 x 800 glass takes about 65 ms on the emulator.
+  - `build.py` (`components()`) adds `GLASS_HOST` to the gates of Tessera's `glass.h` and `glass_core.cpp`, and the
+    present where a P4 writes its cache back (`written()`); each rewrite stops the build if Tessera changes the line.
+  - `android/app/src/main/cpp/esp_shims/` stands in for what `glass_core.cpp` includes from ESP-IDF: a recursive
+    mutex, the microsecond clock, `IRAM_ATTR` and critical sections that need no lock, since the firmware runs on one
+    thread and the host has no streams.
+  - `glass::bind` runs in the setup code ESPHome writes, before anything asks `hw::caps()`, as Tessera's own does for
+    a P4.
 
 ### Sound
 
