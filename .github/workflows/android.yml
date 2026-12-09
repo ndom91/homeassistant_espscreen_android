@@ -188,5 +188,5 @@ jobs:
           upstream=$(gh api --paginate repos/MaxGramser/homeassistant_espscreen/tags \
             -q ".[] | select(.commit.sha == \"${pinned}\") | .name" | head -n 1)
           gh release create "$tag" dist/*.apk --target "$(git rev-parse HEAD)" \
-            --title "Tessera Screen ${firmware}" \
+            --title "Tessera Screen ${tag#android-v}" \
             --notes "The Tessera screen firmware ${firmware} for Android tablets, from Tessera ${upstream:-$pinned}. One APK per screen resolution: see the README for which to install, and how."
