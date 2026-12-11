@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/MaxGramser/tessera-plugins",
-  "commit": "55e21e1bba61e7a87d7ab5eea49614a19c9a27f9",
+  "commit": "abe5e7017a972edd0271526f79a0aa445d2d18fa",
   "plugin_api": "0.32",
   "plugins": [
     {
