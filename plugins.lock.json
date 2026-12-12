@@ -1,15 +1,15 @@
 {
   "source": "https://github.com/MaxGramser/tessera-plugins",
-  "commit": "abe5e7017a972edd0271526f79a0aa445d2d18fa",
+  "commit": "3b09ea60247b800b9c32ea6043b936104960aefb",
   "plugin_api": "0.32",
   "plugins": [
     {
       "id": "air_quality",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "api": "0.26",
       "repo": "https://github.com/maxgramser/tessera-plugins",
       "path": "plugins/air_quality",
-      "sha": "37c3f2ef63375315dd9ef41ae1e70690f179f06c",
+      "sha": "263fff4aab24ed6b26da6dbff7335951a7086271",
       "label": "tessera"
     },
     {
@@ -19,6 +19,15 @@
       "repo": "https://github.com/mrecosse/tessera-plugin-av-wall-panel-controls",
       "path": ".",
       "sha": "1b450eccd7fa20946612f2b02799a7f949466d89",
+      "label": "community"
+    },
+    {
+      "id": "birthdays",
+      "version": "0.5.1",
+      "api": "0.18",
+      "repo": "https://github.com/kuehnhackel/tessera-birthdays",
+      "path": ".",
+      "sha": "d098f107f7b017683300cfd160c64bdb7914a4df",
       "label": "community"
     },
     {
@@ -49,12 +58,30 @@
       "label": "community"
     },
     {
+      "id": "countdown",
+      "version": "1.3.1",
+      "api": "0.27",
+      "repo": "https://github.com/hflocki/tessera-countdown",
+      "path": ".",
+      "sha": "2ceb388d2d1431dbd0fbf67bb2e8a6a8c78d84ba",
+      "label": "community"
+    },
+    {
       "id": "creality",
       "version": "0.1.0",
       "api": "0.15",
       "repo": "https://github.com/willobarboza/plugins_tessera",
       "path": "plugins/creality",
       "sha": "82008832b0e6f9eb6d1ccf32ae5f9a45f0e0bfde",
+      "label": "community"
+    },
+    {
+      "id": "cronotermostato",
+      "version": "0.2.5",
+      "api": "0.24",
+      "repo": "https://github.com/alexcoscia/tessera-cronotermostato",
+      "path": ".",
+      "sha": "a049c956738c209d3045ea7ec1d5164802b09344",
       "label": "community"
     },
     {
@@ -94,15 +121,6 @@
       "label": "community"
     },
     {
-      "id": "energy_flow",
-      "version": "2.5.1",
-      "api": "0.26",
-      "repo": "https://github.com/hflocki/tessera-energy",
-      "path": ".",
-      "sha": "59bac88437b4ad6cb8098ec48252f3e70270497a",
-      "label": "community"
-    },
-    {
       "id": "film_stasera",
       "version": "0.3.0",
       "api": "0.8",
@@ -139,6 +157,15 @@
       "label": "community"
     },
     {
+      "id": "loctek_desk",
+      "version": "0.3.0",
+      "api": "0.31",
+      "repo": "https://github.com/orishas/tessera-loctek-desk",
+      "path": ".",
+      "sha": "4e7e086d1eaa60f300fc886b900812f4f1255507",
+      "label": "community"
+    },
+    {
       "id": "new_music",
       "version": "0.2.0",
       "api": "0.17",
@@ -164,6 +191,15 @@
       "path": "plugins/ov_departures",
       "sha": "d6a93b79c993c7eb908f1d48da41d17147eb31b7",
       "label": "tessera"
+    },
+    {
+      "id": "pentair_pool",
+      "version": "0.3.0",
+      "api": "0.26",
+      "repo": "https://github.com/joekeslar/tessera-pentair-pool",
+      "path": ".",
+      "sha": "ab339151f72e13df419600268ab699ff04caf224",
+      "label": "community"
     },
     {
       "id": "photo_clock",
@@ -202,6 +238,51 @@
       "label": "tessera"
     },
     {
+      "id": "pomodoro",
+      "version": "0.2.0",
+      "api": "0.29",
+      "repo": "https://github.com/bwente/tessera-pomodoro",
+      "path": ".",
+      "sha": "91c83c44bbade4b310740c3468caa481cc1d0a0a",
+      "label": "community"
+    },
+    {
+      "id": "power_origin",
+      "version": "0.11.0",
+      "api": "0.18",
+      "repo": "https://github.com/ksfpv/tessera-power-origin",
+      "path": ".",
+      "sha": "8d8998453ba45ab0524df13c198439d2d93a90ed",
+      "label": "community"
+    },
+    {
+      "id": "printer_monitor",
+      "version": "0.1.2",
+      "api": "0.25",
+      "repo": "https://github.com/jabbada-x/tessera-printer-monitor",
+      "path": ".",
+      "sha": "3e00d41a33ffd19a91110970159062a2686244d7",
+      "label": "community"
+    },
+    {
+      "id": "pv_overview",
+      "version": "0.5.1",
+      "api": "0.15",
+      "repo": "https://github.com/jabbada-x/tessera-pv-overview",
+      "path": ".",
+      "sha": "30535745ccdd296f1a5a8b5cdb31f74941695dab",
+      "label": "community"
+    },
+    {
+      "id": "radio",
+      "version": "0.1.1",
+      "api": "0.26",
+      "repo": "https://github.com/kuehnhackel/tessera-radio",
+      "path": ".",
+      "sha": "027a5958176a5b24ac38993abef187278b3f0c9e",
+      "label": "community"
+    },
+    {
       "id": "scmt",
       "version": "1.1.0",
       "api": "0.26",
@@ -221,11 +302,11 @@
     },
     {
       "id": "status_tile",
-      "version": "1.2.3",
+      "version": "1.3.0",
       "api": "0.26",
       "repo": "https://github.com/hflocki/tessera-status",
       "path": ".",
-      "sha": "5741cf2aceb6faed40b368c39a70c9c843797bd3",
+      "sha": "0929ce1b44c5da8f8530ab5e4d4b5f83f30e255a",
       "label": "community"
     },
     {
@@ -256,6 +337,15 @@
       "label": "tessera"
     },
     {
+      "id": "textline",
+      "version": "0.2.1",
+      "api": "0.26",
+      "repo": "https://github.com/kuehnhackel/tessera-textline",
+      "path": ".",
+      "sha": "a408406bd2942ccb50515c2de010e121246900dc",
+      "label": "community"
+    },
+    {
       "id": "thermo_dial",
       "version": "0.4.0",
       "api": "0.15",
@@ -280,6 +370,15 @@
       "repo": "https://github.com/heronimonimo/tessera-toothbrush",
       "path": ".",
       "sha": "984eab70384dc23da351dbd8b3d8122020bfb1ef",
+      "label": "community"
+    },
+    {
+      "id": "utility_stats",
+      "version": "0.2.1",
+      "api": "0.15",
+      "repo": "https://github.com/jabbada-x/tessera-utility-stats",
+      "path": ".",
+      "sha": "64b53b34fb34cfe65b4ad1d9b03e29ac0dba2467",
       "label": "community"
     },
     {
