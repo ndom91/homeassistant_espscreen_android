@@ -313,7 +313,8 @@ the work.
   `0.73.0.16`, also the app's `versionName`. With a dash Home Assistant would read a pre-release, older than `0.73.0`.
 - **The check** runs 30 s after the start, every 6 hours and on Home Assistant's check: GitHub's `releases/latest` of
   the repository, the asset `tessera-screen-<W>x<H>.apk`, and any tag other than the APK's own is an update. The
-  release notes' first paragraph is the entity's summary.
+  release notes' first paragraph is the entity's summary, capped at 250 characters. The Android release workflow
+  puts the tablet confirmation instructions in that paragraph so they appear in Home Assistant's update dialog.
 - **The install** streams the asset into a `PackageInstaller` session, with its progress on the entity. Android skips
   its installer confirmation for a device owner. On other tablets, `ScreenUpdate.Status` opens the Android
   confirmation dialog. The first update also asks for permission to install from Tessera Screen. On a regular tablet, Play Protect can also show a harmful app warning after

@@ -196,4 +196,8 @@ jobs:
             -q ".[] | select(.commit.sha == \"${pinned}\") | .name" | head -n 1)
           gh release create "$tag" dist/*.apk --target "$(git rev-parse HEAD)" \
             --title "Tessera Screen ${tag#android-v}" \
-            --notes "The Tessera screen firmware ${firmware} for Android tablets, from Tessera ${upstream:-$pinned}. One APK per screen resolution: see the README for which to install, and how."
+            --notes-file - <<EOF
+          After starting the update in Home Assistant, confirm the installation on the tablet itself when prompted. If Google Play Protect warns that the app may be harmful, tap Install anyway on the tablet to finish the update.
+
+          The Tessera screen firmware ${firmware} for Android tablets, from Tessera ${upstream:-$pinned}. One APK per screen resolution: see the README for which to install, and how.
+          EOF
