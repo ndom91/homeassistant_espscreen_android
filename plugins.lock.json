@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/MaxGramser/tessera-plugins",
-  "commit": "b219ed7dc9a3ff0843e8d5336eba5d49ce0e097c",
+  "commit": "345edcacba86948b7c54e3ca524d0bf2f9182e84",
   "plugin_api": "0.32",
   "plugins": [
     {
@@ -14,11 +14,11 @@
     },
     {
       "id": "av_wall_panel_controls",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "api": "0.12",
       "repo": "https://github.com/mrecosse/tessera-plugin-av-wall-panel-controls",
       "path": ".",
-      "sha": "1b450eccd7fa20946612f2b02799a7f949466d89",
+      "sha": "fe551287bcd6f8c248d636f1315023487b7c50f4",
       "label": "community"
     },
     {
@@ -158,11 +158,11 @@
     },
     {
       "id": "loctek_desk",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "api": "0.31",
       "repo": "https://github.com/orishas/tessera-loctek-desk",
       "path": ".",
-      "sha": "4e7e086d1eaa60f300fc886b900812f4f1255507",
+      "sha": "82f5cf6b6c92a62a6511b9262857eb741eb23056",
       "label": "community"
     },
     {
