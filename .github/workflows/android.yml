@@ -194,6 +194,12 @@ jobs:
           pinned=$(git rev-parse HEAD:tessera)
           upstream=$(gh api --paginate repos/MaxGramser/homeassistant_espscreen/tags \
             -q ".[] | select(.commit.sha == \"${pinned}\") | .name" | head -n 1)
+          notes=$(cat <<EOF
+          After starting the update in Home Assistant, you must go to the tablet and tap Update in the Android installer to finish, unless the tablet is configured in full kiosk mode (Android device owner). On the first update, Android may ask you to allow Tessera Screen to install unknown apps.
+
+          The Tessera screen firmware ${firmware} for Android tablets, from Tessera ${upstream:-$pinned}. One APK per screen resolution: see the README for which to install, and how.
+          EOF
+          )
           gh release create "$tag" dist/*.apk --target "$(git rev-parse HEAD)" \
             --title "Tessera Screen ${tag#android-v}" \
-            --notes "The Tessera screen firmware ${firmware} for Android tablets, from Tessera ${upstream:-$pinned}. One APK per screen resolution: see the README for which to install, and how."
+            --notes "$notes"
