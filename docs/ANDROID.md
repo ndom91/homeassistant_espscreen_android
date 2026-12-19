@@ -216,6 +216,38 @@ The tablet exposes **Battery Level** and **Battery Charging** in Home Assistant.
 tablet itself, choose **Add > Battery** in Tessera. Tessera's **Volume** setting under **Extras** controls app
 sounds and the Home Assistant media player. Set the tablet's Android media volume high enough to hear them.
 
+## Front camera
+
+1. Pair the tablet with Home Assistant through ESPHome. In Tessera Screen Manager, install **Video in Home
+   Assistant** under **Settings** if needed, and follow its restart prompt.
+2. On the tablet, press and hold the title bar, open **Extras**, turn on **Share front camera** and allow
+   camera access. The switch is off on first install. Android remembers the choice.
+3. Open the tablet's **Video** camera in Home Assistant. If the entity already exists, keep it and the
+   corresponding **Screen camera** plugin entry in Tessera. Otherwise, on a profile that offers the plugin,
+   add **Screen camera** with **Video** enabled in Screen Manager so it registers the entity.
+
+Screen Manager uses the plugin selection to decide which Video entities to keep. The Android app uses
+Camera2 directly and does not run the ESP32 camera plugin. The installed label in Screen Manager cannot
+tell you whether the tablet is sharing video.
+
+The app opens the front camera when an authenticated client requests the stream, including for a still.
+Home Assistant can keep the connection open while it prepares previews. Closing the last connection, turning
+off **Share front camera** or leaving the app stops capture. Tessera's own standby only dims the screen, so
+sharing still works in standby. The microphone stays off.
+
+Keep the tablet on a trusted network. Home Assistant needs TCP port 8554 on the tablet. The stream uses RTSP
+Digest authentication with the password derived from the ESPHome pairing key. The video itself is unencrypted.
+Do not expose this port to the internet.
+
+Camera2 feeds Android's H.264 encoder directly. The app tries the largest advertised recording size up to
+1280 × 720, then smaller sizes if setup fails. It targets 10 frames per second, subject to the camera's
+available frame rates and Android version. The picture follows the sensor's orientation. If the picture is
+upside down, try turning the tablet half a turn.
+
+Run `python3 tests/test_video.py` with JDK 17 and FFmpeg with libx264 to check authentication, 720p playback
+and shutdown with a generated video. To verify a tablet, open **Video**, check the picture and orientation,
+then turn off sharing and check that playback stops.
+
 ## Plugins
 
 ### Using bundled plugins
@@ -338,7 +370,7 @@ the updated submodule and plugin lock together.
 
 - **ESP Screen Manager's own Update** is the board's ESP32 firmware and does not apply; the app updates through its
   Firmware entity ("Updates").
-- **The camera and the microphone** are left out. ESPHome's voice assistant builds for ESP32 alone; doorbell Talk and
+- **The microphone** is left out. ESPHome's voice assistant builds for ESP32 alone; doorbell Talk and
   calls need the ESP32-P4's picture engine.
 - **The screen never switches off.** The firmware's standby dims it to the tablet's lowest brightness. Switching the
   panel off would need a way to switch it on again by touch, which Android does not give an app.

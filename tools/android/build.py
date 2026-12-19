@@ -82,6 +82,12 @@ BOOT_AUDIO = r'''
     settings_screen::board_rows.push_back(settings_screen::number(screen_text::txt::settings_volume,
         []() -> int32_t { return static_cast<int32_t>(lroundf(id(ts_speaker_volume).state)); },
         [](int32_t value) { id(ts_speaker_volume).make_call().set_value(value).perform(); }, 0, 100, 5, "%"));
+    static const settings_screen::Own camera_label{"Share front camera"};
+    auto camera_row = settings_screen::toggle(settings_screen::NO_TEXT,
+        []() -> int32_t { return screen_host::camera_enabled(); },
+        [](int32_t value) { screen_host::enable_camera(value != 0); });
+    camera_row.own = &camera_label;
+    settings_screen::board_rows.push_back(camera_row);
     runtime_tiles::doorbell_audio(id(ts_speaker));
     kept_sound::bind_speaker(id(ts_speaker));'''
 
@@ -89,6 +95,7 @@ BOOT_AUDIO = r'''
 # - every minute, ESPHome's mDNS services (with their TXT records: mac, version, api_encryption_supported, ...) go to
 #   Android's NsdManager, which announces them as the screen's own mDNS would; the app announces again only on a
 #   change, so after the first this is a retry for an announcement Android refused;
+# - a local-only switch in Extras for the front camera. The video password follows ESPHome pairing changes;
 # - the Kiosk lock switch, which locks the tablet to the app (off by default: without device owner Android asks before
 #   it pins an app, and a question at every start is no kiosk);
 # - the battery, in the device classes the firmware looks for (tessera/docs/BATTERY.md), so the top bar can show it.
@@ -119,7 +126,11 @@ preferences:
 interval:
   - interval: 1s
     then:
-      - lambda: 'if (screen_host::take_save()) global_preferences->sync();'
+      - lambda: |-
+          if (screen_host::take_save()) global_preferences->sync();
+          screen_host::refresh_video_key();
+          // Android can deny permission after the tap that turned the switch on.
+          if (screen_host::take_camera_change()) settings_screen::refresh();
   - interval: 60s
     startup_delay: 5s
     then:

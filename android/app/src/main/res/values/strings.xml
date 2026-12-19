@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tessera Screen</string>
+    <string name="camera_denied">Camera sharing is off. Allow camera access in Android settings and try again.</string>
+    <string name="camera_port_busy">Camera sharing is off. Could not open port 8554.</string>
 </resources>

@@ -41,6 +41,11 @@ void announce(const std::string &name, const std::string &type, uint16_t port, c
 void backlight(float level);
 // The Kiosk lock switch: the tablet locked to the app, or not (ScreenActivity.setKioskLock).
 void kiosk_lock(bool on);
+// The camera is enabled only from the tablet's Extras page. Pairing may change while the app runs.
+bool camera_enabled();
+void enable_camera(bool on);
+void refresh_video_key();
+bool take_camera_change();
 // The tablet's battery: its level in percent (-1 when it does not say), and whether it charges.
 int battery_level();
 bool battery_charging();
@@ -63,6 +68,10 @@ std::string update_status();
 inline void announce(const std::string &, const std::string &, uint16_t, const std::vector<std::string> &) {}
 inline void backlight(float) {}
 inline void kiosk_lock(bool) {}
+inline bool camera_enabled() { return false; }
+inline void enable_camera(bool) {}
+inline void refresh_video_key() {}
+inline bool take_camera_change() { return false; }
 inline int battery_level() { return -1; }
 inline bool battery_charging() { return false; }
 inline bool take_save() { return false; }

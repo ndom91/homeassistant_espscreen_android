@@ -24,6 +24,8 @@ start Tessera Screen Manager in Home Assistant if you haven't already.
 - **Use the tablet's hardware.** Tessera controls the display brightness and reports battery level and
   charging state to Home Assistant. The built-in speaker plays alerts and chimes, and a **Media Player**
   entity handles music and announcements, including text-to-speech.
+- **Share the front camera.** Turn on [camera sharing](docs/ANDROID.md#front-camera) on the tablet
+  to view live video in Home Assistant through Tessera Video. Sharing is off by default.
 - **Set it up as a wall panel.** Run it full-screen with standby dimming and night mode. Set it as Android's
   Home app to launch after a reboot, and use **Kiosk lock** to keep it on screen.
 - **Builds follow Tessera releases.** Android updates ship when a Tessera release brings new screen

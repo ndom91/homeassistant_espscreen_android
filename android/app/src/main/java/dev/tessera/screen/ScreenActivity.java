@@ -1,11 +1,13 @@
 package dev.tessera.screen;
 
+import android.Manifest;
 import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
@@ -18,8 +20,12 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
 
 /**
  * The screen: SDL's activity, whose native side (libmain.so) is the screen firmware. Kept on, full screen and in front
@@ -39,6 +45,10 @@ public class ScreenActivity extends SDLActivity {
     private WifiManager.WifiLock wifiLock;
     private boolean resumed;
     private boolean restartPending;
+    private static final int REQUEST_CAMERA = 8554;
+    private volatile boolean shareCamera;
+    private String videoPassword = "";
+    private RtspServer video;
     // What the firmware's Kiosk lock switch asks for; applied again whenever the app comes to the front, since Android
     // pins only an activity in front.
     private boolean kioskWanted;
@@ -46,6 +56,7 @@ public class ScreenActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        shareCamera = getPreferences(MODE_PRIVATE).getBoolean("camera", false) && cameraPermission();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
@@ -72,11 +83,13 @@ public class ScreenActivity extends SDLActivity {
             return;
         }
         applyKioskLock();
+        refreshVideo();
     }
 
     @Override
     protected void onPause() {
         resumed = false;
+        stopVideo();
         super.onPause();
     }
 
@@ -91,6 +104,84 @@ public class ScreenActivity extends SDLActivity {
     }
 
     private static native void requestSave();
+    private static native void cameraChanged();
+
+    // Only the local Extras switch can opt in. Android permission on its own never turns sharing on.
+    public static boolean cameraEnabled() {
+        ScreenActivity activity = screen();
+        return activity != null && activity.shareCamera;
+    }
+
+    public static void enableCamera(boolean on) {
+        ScreenActivity activity = screen();
+        if (activity == null) return;
+        activity.shareCamera = on; // The firmware redraws the toggle as soon as the tap returns.
+        activity.runOnUiThread(() -> {
+            if (on && Build.VERSION.SDK_INT >= 23 && !activity.cameraPermission()) {
+                activity.requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
+            } else {
+                activity.saveCamera(on);
+            }
+        });
+    }
+
+    private boolean cameraPermission() {
+        return Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code != REQUEST_CAMERA) {
+            super.onRequestPermissionsResult(code, permissions, results);
+            return;
+        }
+        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        saveCamera(granted);
+        if (!granted) Toast.makeText(this, R.string.camera_denied, Toast.LENGTH_LONG).show();
+    }
+
+    private void saveCamera(boolean on) {
+        shareCamera = on;
+        cameraChanged();
+        getPreferences(MODE_PRIVATE).edit().putBoolean("camera", on).apply();
+        refreshVideo();
+    }
+
+    public static void videoPassword(String password) {
+        ScreenActivity activity = screen();
+        if (activity != null) activity.runOnUiThread(() -> {
+            activity.stopVideo();
+            activity.videoPassword = password;
+            activity.refreshVideo();
+        });
+    }
+
+    private void refreshVideo() {
+        if (!resumed || !shareCamera || !cameraPermission() || videoPassword.isEmpty()) {
+            stopVideo();
+            return;
+        }
+        if (video != null) return;
+        RtspServer server = new RtspServer(videoPassword, new FrontCamera(getApplicationContext()));
+        video = server;
+        new Thread(() -> {
+            try {
+                server.serve(new InetSocketAddress(8554));
+            } catch (IOException error) {
+                Log.w(TAG, "Cannot start camera server", error);
+                runOnUiThread(() -> {
+                    if (video == server) {
+                        saveCamera(false);
+                        Toast.makeText(this, R.string.camera_port_busy, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "Video listener").start();
+    }
+
+    private void stopVideo() {
+        if (video != null) video.close();
+        video = null;
+    }
 
     @Override
     protected void onDestroy() {

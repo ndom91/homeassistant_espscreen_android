@@ -30,6 +30,9 @@
 #include <thread>
 #include <vector>
 
+#include "esphome/components/api/api_server.h"
+#include <sodium/crypto_hash_sha256.h>
+#include <sodium/utils.h>
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 
@@ -39,6 +42,7 @@ namespace {
 
 uint8_t screen_host_mac[6];
 std::atomic<bool> save_wanted{false};
+std::atomic<bool> camera_changed{false};
 
 // A static method of the activity's class, called from the firmware's thread (SDL attaches it to the JVM) by `call`
 // (env, class, method), or `fallback` when there is none. Every local reference is let go: this thread never returns to
@@ -164,6 +168,46 @@ void backlight(float level) {
 
 void kiosk_lock(bool on) { call_activity("setKioskLock", "(Z)V", static_cast<jboolean>(on)); }
 
+bool take_camera_change() { return camera_changed.exchange(false); }
+
+bool camera_enabled() {
+  return with_activity("cameraEnabled", "()Z", false,
+                       [](JNIEnv *env, jclass type, jmethodID id) { return env->CallStaticBooleanMethod(type, id) == JNI_TRUE; });
+}
+
+void enable_camera(bool on) { call_activity("enableCamera", "(Z)V", static_cast<jboolean>(on)); }
+
+// tessera_video/camera.py uses the base64 text stored in Home Assistant. Only its derived RTSP password
+// crosses JNI. An unpaired tablet never serves a stream, even if sharing was on before a reset.
+void refresh_video_key() {
+  static std::string previous;
+  std::string password;
+  auto &noise = esphome::api::global_api_server->get_noise_ctx();
+  if (camera_enabled() && noise.has_psk()) {
+    esphome::noise::psk_t key{};
+    noise.load_psk(key);
+    char input[sizeof("tessera-video:") - 1 + sodium_base64_ENCODED_LEN(32, sodium_base64_VARIANT_ORIGINAL)] =
+        "tessera-video:";
+    constexpr size_t prefix = sizeof("tessera-video:") - 1;
+    sodium_bin2base64(input + prefix, sizeof(input) - prefix, key.data(), key.size(), sodium_base64_VARIANT_ORIGINAL);
+    unsigned char hash[crypto_hash_sha256_BYTES];
+    crypto_hash_sha256(hash, reinterpret_cast<const unsigned char *>(input), sizeof(input) - 1);
+    sodium_memzero(key.data(), key.size());
+    sodium_memzero(input, sizeof(input));
+    char hex[25];
+    sodium_bin2hex(hex, sizeof(hex), hash, 12);
+    password = hex;
+  }
+  if (password == previous) return;
+  with_activity("videoPassword", "(Ljava/lang/String;)V", false, [&](JNIEnv *env, jclass type, jmethodID id) {
+    jstring value = env->NewStringUTF(password.c_str());
+    env->CallStaticVoidMethod(type, id, value);
+    env->DeleteLocalRef(value);
+    previous = password;
+    return true;
+  });
+}
+
 int battery_level() {
   return with_activity("batteryLevel", "()I", -1,
                        [](JNIEnv *env, jclass type, jmethodID id) { return static_cast<int>(env->CallStaticIntMethod(type, id)); });
@@ -219,6 +263,10 @@ std::string update_status() {
 // (tools/android/build.py), so the save never runs beside the firmware's own writes to its settings.
 extern "C" JNIEXPORT void JNICALL Java_dev_tessera_screen_ScreenActivity_requestSave(JNIEnv *, jclass) {
   save_wanted = true;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_dev_tessera_screen_ScreenActivity_cameraChanged(JNIEnv *, jclass) {
+  camera_changed = true;
 }
 
 namespace esphome {
