@@ -1,7 +1,7 @@
 {
   "source": "https://github.com/MaxGramser/tessera-plugins",
-  "commit": "345edcacba86948b7c54e3ca524d0bf2f9182e84",
-  "plugin_api": "0.32",
+  "commit": "2d0b4753a026bbef5010f7176debe4c787aaa9c2",
+  "plugin_api": "0.35",
   "plugins": [
     {
       "id": "air_quality",
@@ -283,6 +283,15 @@
       "label": "community"
     },
     {
+      "id": "samsung_washer",
+      "version": "0.1.1",
+      "api": "0.31",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/samsung_washer",
+      "sha": "ee71f05371ca547f9ce7bc1efd8792baf73f5d85",
+      "label": "tessera"
+    },
+    {
       "id": "scmt",
       "version": "1.1.0",
       "api": "0.26",
@@ -311,11 +320,11 @@
     },
     {
       "id": "sweden_public_transport",
-      "version": "0.2.2",
-      "api": "0.12",
+      "version": "0.3.0",
+      "api": "0.31",
       "repo": "https://github.com/exhalesthlm/tessera-plugin-sweden-public-transport",
       "path": ".",
-      "sha": "224b2d438523801cc2d46941c133bfde7ff76f88",
+      "sha": "3127544d2680484f23158a1cbb7fe2e59d5cd650",
       "label": "community"
     },
     {
@@ -402,9 +411,11 @@
   ],
   "left_out": {
     "bt_proxy": "needs hardware the app does not have: bluetooth",
+    "energy_flow_plus": "needs a value when it is built: ef_solar, ef_inverter, ef_grid, ef_battery, ef_soc, ef_home, ef_wallbox, ef_storage2",
     "guition_relays": "made for certain boards",
     "pollen": "needs a value when it is built: erle, hasel, esche, birke, graeser, roggen, beifuss, ambrosia",
     "screen_camera": "brings hardware of its own: camera",
+    "sd_photos": "needs hardware the app does not have: sd_card",
     "tankerkoenig": "needs a value when it is built: prices",
     "voice_assist": "needs hardware the app does not have: microphone",
     "waste_collection": "needs a value when it is built: calendar",
