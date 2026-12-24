@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/MaxGramser/tessera-plugins",
-  "commit": "7808e9377fc1743db9ccffd5a97936ee443b6b9d",
+  "commit": "54fa87979ff13b2cc28ac1bd8b852779a7e3d798",
   "plugin_api": "0.35",
   "plugins": [
     {
@@ -104,11 +104,11 @@
     },
     {
       "id": "electricity_price",
-      "version": "0.13.1",
+      "version": "0.14.0",
       "api": "0.26",
       "repo": "https://github.com/heronimonimo/tessera-electricity-price",
       "path": ".",
-      "sha": "21ca39425c752b177b42ff257a7421c4db787ae0",
+      "sha": "b60ac056fc83652360af8f808702346fb47f5bc8",
       "label": "community"
     },
     {
