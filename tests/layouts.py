@@ -1,0 +1,81 @@
+"""Pages of sensors, charts and controls for a running screen, sent as Tessera Screen Manager sends them. No Home
+Assistant: the states are made up. Uses tessera/diagnostics/send_layout.py for the messages; run with the build's Python
+(it has aioesphomeapi).
+"""
+import asyncio
+import functools
+from pathlib import Path
+import sys
+
+TESSERA = Path(__file__).resolve().parents[1] / 'tessera'
+sys.path[:0] = [str(TESSERA / 'diagnostics'), str(TESSERA / 'screen_manager' / 'app')]
+import send_layout  # noqa: E402
+from aioesphomeapi import APIClient  # noqa: E402
+
+SENSORS = [{}, {'display': 'graph'}, {'size': 'wide'}, {'display': 'graph', 'size': 'wide'}, {'size': 'tall'},
+           {'icon': 'thermometer'}, {'display': 'graph', 'icon': 'thermometer'}]
+
+
+def sensor_layout():
+    tiles = [{'entity': f'sensor.t{i}', 'name': f'Temperature {i}', 'options': dict(options)}
+             for i, options in enumerate(SENSORS)]
+    return send_layout.validate_layout({'title': 'Sensors', 'tiles': tiles + [
+        {'entity': 'media_player.demo', 'name': 'Music', 'options': {}}]})
+
+
+def sensor_states(_now, step=0):
+    states = {f'sensor.t{i}': {'state': f'{20 + i * 1.7 + step / 10:.1f}',
+                               'attributes': {'unit_of_measurement': '°C', 'device_class': 'temperature'}}
+              for i in range(len(SENSORS))}
+    states['media_player.demo'] = {'state': 'playing', 'attributes': {'media_title': 'Song', 'volume_level': .3,
+                                                                      'supported_features': 8321599}}
+    return states
+
+
+async def connect(port, patience):
+    """The screen's API, waiting for an app that is still starting."""
+    for attempt in range(patience):
+        client = APIClient('127.0.0.1', port, None, client_info='test')
+        try:
+            await client.connect(login=True)
+            return client
+        except Exception:
+            if attempt == patience - 1:
+                raise
+            await asyncio.sleep(1)
+
+
+async def send(port, rounds, pause, patience):
+    client = await connect(port, patience)
+    try:
+        entities, services = await client.list_entities_services()
+        inbox = next(e for e in entities if type(e).__name__ == 'TextInfo' and e.name == 'Tile settings')
+        grid = await send_layout.screen_grid(client, entities)
+        sender = send_layout.api_sender(client, services)
+        # Tessera's own demo pages (every kind of card, then the controls), and the sensor page last: it stays shown.
+        pages = [functools.partial(send_layout.configuration, grid),
+                 functools.partial(send_layout.configuration, grid, controls=True)]
+        for page in pages:
+            record, values, bars, region = page()
+            await sender.synchronize(inbox.object_id, record, region, values, bars)
+            await asyncio.sleep(pause)
+        send_layout.demo_layout = sensor_layout
+        for step in range(rounds):
+            send_layout.demo_states = functools.partial(sensor_states, step=step)
+            record, values, bars, region = send_layout.configuration(grid, step % 3)
+            await sender.synchronize(inbox.object_id, record, region, values, bars)
+            await asyncio.sleep(pause)
+    finally:
+        await client.disconnect()
+
+
+def send_pages(port, rounds=3, pause=1.0, patience=60):
+    demo = send_layout.demo_layout, send_layout.demo_states
+    try:
+        asyncio.run(asyncio.wait_for(send(port, rounds, pause, patience), 120 + patience))
+    finally:
+        send_layout.demo_layout, send_layout.demo_states = demo
+
+
+if __name__ == '__main__':
+    send_pages(int(sys.argv[1]))

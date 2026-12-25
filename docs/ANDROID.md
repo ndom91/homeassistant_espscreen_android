@@ -341,6 +341,21 @@ On the Android emulator the API is on the emulator's own network: `adb forward t
 computer's loopback, and Home Assistant on another machine needs a relay from the computer's LAN address to that port.
 The emulator's mDNS does not reach the LAN.
 
+## Tests
+
+`tests.yml` runs these for every change, and `upstream.yml` before it publishes a release. Android 8 and later is
+supported; Android 5 to 7 installs and gets fixes where they are found, but nothing here runs on it.
+
+- **`tests/smoke_android.py app-debug.apk`** starts the app on the connected device or emulator, sends it pages as Screen
+  Manager does (`tests/layouts.py`), and meanwhile changes the font size, the density, dark mode and the language, goes
+  home and back, and turns the screen off and on. The same process has to live through it and show its charts. CI does this
+  on Android 8.0, 11 and 15. It puts the device's settings back and removes the app first, so use an emulator.
+- **`tests/smoke_host.py`** sends the same pages to the desktop build (`--host`) under AddressSanitizer, which stops at
+  the first access past the end of a buffer. The file's head has the commands.
+- **`tests/test_roots.py`**, **`tests/test_crash_report.py`** and **`tests/test_video.py`** each say what they need.
+
+An emulator has no tablet's graphics driver, so none of this finds a bug in one.
+
 ## Crash reports
 
 Android writes a native backtrace only for a debuggable app, so the app keeps its own (`crash_report.cpp`). A handler for

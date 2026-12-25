@@ -1,0 +1,123 @@
+# Starts the app before anybody else does: on emulators of an old, a middle and a recent Android, and as a desktop program
+# under AddressSanitizer (docs/ANDROID.md, "Tests"). upstream.yml runs it before it publishes a release.
+#
+# Without the plugins: they come from 45 repositories, and what is tested here is the app around them.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - README.md
+      - 'docs/**'
+  pull_request:
+    paths-ignore:
+      - README.md
+      - 'docs/**'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit or branch to test
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle
+            android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: ESPHome of the Tessera release
+        run: |
+          version=$(sed -n 's|^FROM ghcr.io/esphome/esphome:\([^@]*\).*|\1|p' tessera/screen_manager/Dockerfile)
+          python -m venv .esphome/venv
+          .esphome/venv/bin/pip install --quiet "esphome==${version}"
+      - name: SDL2 and qemu
+        run: sudo apt-get update -qq && sudo apt-get install --yes --no-install-recommends libsdl2-dev qemu-user > /dev/null
+      - name: Android NDK and CMake
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install \
+            "ndk;28.2.13676358" "cmake;3.31.6" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: The updater's certificates
+        run: python tests/test_roots.py
+      - name: The crash report
+        run: python tests/test_crash_report.py
+      - name: Desktop program under AddressSanitizer
+        env:
+          CFLAGS: -fsanitize=address -g
+          CXXFLAGS: -fsanitize=address -g
+        run: |
+          .esphome/venv/bin/python tools/android/build.py --plugins none --host > host.log 2>&1 || { tail -60 host.log; exit 1; }
+          .esphome/venv/bin/python tests/smoke_host.py
+      - name: APK for the emulators
+        run: .esphome/venv/bin/python tools/android/build.py --plugins none --abis x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+  emulator:
+    name: Android ${{ matrix.android }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {android: "8.0", api: 26}
+          - {android: "11", api: 30}
+          - {android: "15", api: 35}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: What the pages are sent with
+        run: |
+          version=$(sed -n 's|^FROM ghcr.io/esphome/esphome:\([^@]*\).*|\1|p' tessera/screen_manager/Dockerfile)
+          python -m venv .esphome/venv
+          .esphome/venv/bin/pip install --quiet "esphome==${version}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1280x800
+          script: .esphome/venv/bin/python tests/smoke_android.py app-debug.apk --keep smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-android-${{ matrix.api }}
+          path: smoke
+          retention-days: 14

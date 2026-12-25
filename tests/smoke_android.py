@@ -1,0 +1,141 @@
+"""Starts the app on a connected device or emulator and does to it what a tablet's day does (docs/ANDROID.md, "Tests"):
+
+    .esphome/venv/bin/python tests/smoke_android.py app-debug.apk [--serial emulator-5554]
+
+Passes when the same process lives through all of it and the charts are on the screen. Changes display settings of the
+device and puts them back; meant for an emulator.
+"""
+import argparse
+import struct
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from layouts import send_pages  # noqa: E402
+
+APP = 'dev.tessera.screen'
+PORT = 16053
+
+
+class Device:
+    def __init__(self, serial):
+        self.adb = ['adb', *(['-s', serial] if serial else [])]
+
+    def run(self, *args, check=True):
+        return subprocess.run([*self.adb, *args], check=check, capture_output=True, text=True, timeout=180).stdout.strip()
+
+    def shell(self, *args, check=True):
+        return self.run('shell', *args, check=check)
+
+    def pid(self):
+        return self.shell('pidof', APP, check=False)
+
+    def start(self):
+        self.shell('am', 'start', '-W', '-n', f'{APP}/.ScreenActivity')
+
+    def screenshot(self):
+        """(width, height, RGBA bytes) of the screen: `screencap` without a file format."""
+        raw = subprocess.run([*self.adb, 'exec-out', 'screencap'], check=True, capture_output=True, timeout=60).stdout
+        width, height = struct.unpack_from('<II', raw)
+        return width, height, raw[len(raw) - width * height * 4:]
+
+
+def chart_pixels(pixels):
+    """How many pixels have the orange of a temperature's line (Tessera's theme.h), give or take the panel's 16 bits."""
+    return sum(1 for i in range(0, len(pixels), 4)
+               if pixels[i] > 235 and 85 < pixels[i + 1] < 125 and pixels[i + 2] < 50)
+
+
+def day(device, sdk):
+    """What happens to a tablet, each with its undoing: (what, adb shell commands, the ones that put it back)."""
+    yield 'font size', [['settings', 'put', 'system', 'font_scale', '1.3']], [['settings', 'put', 'system', 'font_scale', '1.0']]
+    yield 'density', [['wm', 'density', '200']], [['wm', 'density', 'reset']]
+    if sdk >= 29:
+        yield 'dark mode', [['cmd', 'uimode', 'night', 'yes']], [['cmd', 'uimode', 'night', 'no']]
+    if sdk >= 33:
+        yield 'language', [['cmd', 'locale', 'set-app-locales', APP, '--locales', 'de-DE']], \
+            [['cmd', 'locale', 'set-app-locales', APP, '--locales', '']]
+    yield 'home and back', [['input', 'keyevent', 'KEYCODE_HOME']], [['am', 'start', '-n', f'{APP}/.ScreenActivity']]
+    yield 'screen off and on', [['input', 'keyevent', 'KEYCODE_SLEEP']], [['input', 'keyevent', 'KEYCODE_WAKEUP']]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('apk', type=Path)
+    parser.add_argument('--serial')
+    parser.add_argument('--keep', type=Path, help='a folder for the log and, when the charts are missing, the screen')
+    args = parser.parse_args()
+    device = Device(args.serial)
+    sdk = int(device.shell('getprop', 'ro.build.version.sdk'))
+    failures = []
+
+    device.shell('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')  # Android's own "Got it"
+    device.run('uninstall', APP, check=False)
+    device.run('install', str(args.apk))
+    device.run('logcat', '-c')
+    device.start()
+    device.run('forward', f'tcp:{PORT}', 'tcp:6053')
+    send_pages(PORT)
+    first = device.pid()
+    print(f'Android {sdk}: started, process {first or "gone"}', flush=True)
+
+    def alive(what):
+        now = device.pid()
+        if now == first and now:
+            print(f'ok: {what}', flush=True)
+            return
+        failures.append(f'{what}: process {first or "gone"} became {now or "gone"}')
+        print(f'FAILED: {failures[-1]}', flush=True)
+
+    alive('pages')
+    for what, there, back in day(device, sdk):
+        if device.pid() != first:
+            break  # one failure ends the process; what follows would only repeat it
+        # Pages keep coming meanwhile, as they do at home.
+        feed = threading.Thread(target=lambda: send_quietly(), daemon=True)
+        feed.start()
+        for command in there:
+            device.shell(*command)
+        time.sleep(4)
+        for command in back:
+            device.shell(*command)
+        time.sleep(3)
+        feed.join(60)
+        alive(what)
+
+    if device.pid() == first:
+        device.start()
+        send_pages(PORT)
+        width, height, pixels = device.screenshot()
+        orange = chart_pixels(pixels)
+        # A line crosses each of three charts: some hundreds of pixels at the least, whatever the size of the screen.
+        if orange < 300:
+            failures.append(f'no charts on the screen ({orange} pixels of their lines, {width}x{height})')
+        print(f'charts: {orange} pixels of their lines at {width}x{height}', flush=True)
+        alive('the end')
+
+    log = device.run('logcat', '-d')
+    failures += [line for line in log.splitlines() if 'Fatal signal' in line or 'FATAL EXCEPTION' in line]
+    if args.keep:
+        args.keep.mkdir(parents=True, exist_ok=True)
+        (args.keep / 'logcat.txt').write_text(log)
+        with open(args.keep / 'screen.png', 'wb') as file:
+            subprocess.run([*device.adb, 'exec-out', 'screencap', '-p'], stdout=file, timeout=60)
+    if failures:
+        sys.exit('\n'.join(['', 'FAILED', *failures]))
+    print('passed')
+
+
+def send_quietly():
+    """Pages while the app may be away: a lost connection is the point then, not a failure."""
+    try:
+        send_pages(PORT, rounds=2, pause=.7, patience=5)
+    except Exception as lost:
+        print(f'  (pages interrupted: {type(lost).__name__})', flush=True)
+
+
+if __name__ == '__main__':
+    main()

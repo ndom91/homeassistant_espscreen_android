@@ -1,11 +1,11 @@
 # Follows Tessera's releases: when upstream publishes a release (a screens-v* tag), tessera/ moves to it on a branch,
-# plugins.lock.json is written again from the plugins index (published with each Tessera release), the APKs are built
-# from it (android.yml), and only then does main move. An Android release is published when the Tessera release brings
+# plugins.lock.json is written again from the plugins index (published with each Tessera release), the app is started on
+# emulators (tests.yml), the APKs are built from it (android.yml), and only then does main move. An Android release is published when the Tessera release brings
 # a firmware version this repository has not released yet, or other plugins; a release that changes neither moves
 # tessera/ without one. Changes to upstream's main or the plugins index between Tessera's releases are not followed.
 #
-# A Tessera release that the Android build no longer fits fails here, with what changed (tools/android/build.py), and
-# main stays on the last release that built.
+# A Tessera release that the Android build no longer fits, or that does not run, fails here, with what changed
+# (tools/android/build.py), and main stays on the last release that did.
 name: Follow Tessera releases
 
 on:
@@ -65,9 +65,17 @@ jobs:
           echo "branch=${branch}" >> "$GITHUB_OUTPUT"
           echo "release=${release}" >> "$GITHUB_OUTPUT"
 
-  build:
+  tests:
     needs: check
     if: needs.check.outputs.branch != ''
+    uses: ./.github/workflows/tests.yml
+    with:
+      ref: ${{ needs.check.outputs.branch }}
+    permissions:
+      contents: read
+
+  build:
+    needs: [check, tests]
     uses: ./.github/workflows/android.yml
     with:
       ref: ${{ needs.check.outputs.branch }}
