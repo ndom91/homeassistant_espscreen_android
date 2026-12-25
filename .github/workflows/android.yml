@@ -29,6 +29,11 @@ on:
         description: The plugins to build in (all, none, or ids separated by commas); a release takes all
         type: string
         default: all
+      display:
+        description: How the picture reaches the screen (docs/ANDROID.md, "Display"); a release takes sdl
+        type: choice
+        options: [sdl, window]
+        default: sdl
   workflow_call:
     inputs:
       ref:
@@ -162,12 +167,13 @@ jobs:
         shell: bash
         env:
           TESSERA_BUILD_PLUGINS: ${{ (inputs.release || !inputs.plugins) && 'all' || inputs.plugins }}
+          TESSERA_DISPLAY: ${{ !inputs.release && inputs.display || 'sdl' }}
           TESSERA_KEYSTORE_PASSWORD: ${{ secrets.TESSERA_KEYSTORE_PASSWORD }}
           TESSERA_KEY_ALIAS: ${{ secrets.TESSERA_KEY_ALIAS }}
           TESSERA_KEY_PASSWORD: ${{ secrets.TESSERA_KEY_PASSWORD }}
         run: |
           .esphome/venv/bin/python tools/android/build.py ${{ matrix.board }} ${{ matrix.args }} --release \
-            --plugins="$TESSERA_BUILD_PLUGINS" ${{ matrix.size == '1280x800' && '--lint' || '' }} \
+            --display "$TESSERA_DISPLAY" --plugins="$TESSERA_BUILD_PLUGINS" ${{ matrix.size == '1280x800' && '--lint' || '' }} \
             --version-code $(( $(date +%s) / 60 )) \
             --release-tag "${{ needs.tag.outputs.tag }}" --update-repo "${{ github.repository }}" | tee build.log
           # The app looks for the APK named for the size it was built for.

@@ -5,9 +5,11 @@ import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
@@ -18,11 +20,14 @@ import android.os.Process;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.RelativeLayout;
 import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -62,6 +67,10 @@ public class ScreenActivity extends SDLActivity {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        if (BuildConfig.OWN_WINDOW) {
+            ((RelativeLayout) mLayout).setGravity(Gravity.CENTER);
+            mLayout.setBackgroundColor(Color.BLACK);
+        }
         showOverLockScreen();
         hideSystemBars();
         WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
@@ -72,6 +81,12 @@ public class ScreenActivity extends SDLActivity {
             wifiLock.setReferenceCounted(false);
             wifiLock.acquire();
         }
+    }
+
+    /** The firmware draws in the window itself, or through SDL and OpenGL (build.py --display). */
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        return BuildConfig.OWN_WINDOW ? new ScreenSurface(context, BuildConfig.PANEL) : super.createSDLSurface(context);
     }
 
     @Override

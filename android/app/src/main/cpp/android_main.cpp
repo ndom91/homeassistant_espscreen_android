@@ -332,6 +332,7 @@ extern "C" int SDL_main(int argc, char *argv[]) {
   // A window with alpha (RGBA_8888). Without it SDL takes RGBX_8888, and some tablets hand out packed 24-bit buffers for
   // that (SDL logs "wanted ...RGBX8888, got ...RGB24"), three bytes a pixel where the GPU's driver was set up for four.
   // SDL forgets the attribute when its video starts, so that starts here; ESPHome's SDL_Init only counts itself in.
+  // components/android_display opens no window of SDL's, but its events need the video started all the same.
   SDL_SetMainReady();
   if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 || SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8) != 0)
     __android_log_print(ANDROID_LOG_WARN, "tessera", "could not ask for an RGBA window: %s", SDL_GetError());
