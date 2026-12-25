@@ -157,7 +157,7 @@ jobs:
           TESSERA_KEY_PASSWORD: ${{ secrets.TESSERA_KEY_PASSWORD }}
         run: |
           .esphome/venv/bin/python tools/android/build.py ${{ matrix.board }} ${{ matrix.args }} --release \
-            --plugins="$TESSERA_BUILD_PLUGINS" \
+            --plugins="$TESSERA_BUILD_PLUGINS" ${{ matrix.size == '1280x800' && '--lint' || '' }} \
             --version-code $(( $(date +%s) / 60 )) \
             --release-tag "${{ needs.tag.outputs.tag }}" --update-repo "${{ github.repository }}" | tee build.log
           # The app looks for the APK named for the size it was built for.

@@ -13,10 +13,11 @@ and setting it up: [the README](../README.md).
 - `components/android_audio/`: the tablet's speaker as an ESPHome speaker, and its media player ("Sound", below).
 - `components/android_update/`: the app's own updates as Home Assistant's Firmware entity ("Updates", below).
 - `components/host_glass/`: Tessera's glass for the SDL display, for its motion layer ("Display", below).
-- `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp` and `screen_host.h`;
-  `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
-  the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`. The launcher icon
-  is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from Android 8.
+- `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp`, `strnlen.c` and
+  `screen_host.h`; `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full
+  screen, in front of the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`.
+  The launcher icon is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from
+  Android 8.
 - `.github/workflows/android.yml` builds the APKs. Pushes to `main` and pull requests that touch only `README.md`
   or files under `docs/` skip the build. `upstream.yml` follows Tessera's releases (below).
 
@@ -109,9 +110,24 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
   status bar and sets "stay awake while plugged in". Off stops lock task and undoes the rest.
 - **The battery.** `batteryLevel()` and `batteryCharging()` read Android's sticky battery broadcast.
 
+The firmware lives as long as its activity. Android starts an activity anew for every configuration change its manifest
+entry does not name, and SDL then ends the firmware's thread, which closes the app. So `configChanges` names all of them;
+add the new ones when `compileSdk` goes up.
+
+`strnlen.c` replaces Android's `strnlen` for the app. Android 5's adds the limit to the text's address. LVGL's limit for
+"all of it" is `0xFFFFFFFF`, which wraps on a 32-bit tablet, and the answer is then a length of 4 GB. LVGL copies every
+text a card draws itself (`draw_text.h`: the meter, the calendar, the weather chart), so one such card ended the app.
+Android 6 no longer does this.
+
 ### Display
 
-ESPHome's SDL display draws into a texture in software. Two changes make it closer to a P4's glass:
+ESPHome's SDL display draws into a texture in software, and SDL puts the whole picture in the window through OpenGL ES.
+`android_main.cpp` asks for a window with alpha (`RGBA_8888`) before ESPHome opens it. SDL's own choice is `RGBX_8888`,
+for which some tablets hand out packed 24-bit buffers: three bytes a pixel where the GPU's driver was set up for four.
+SDL logs what it got at every start: `adb logcat -s SDL/APP` shows `pixel format wanted ..., got ...`, and the two
+should be the same.
+
+Two changes make the display closer to a P4's glass:
 
 - **Byte order.** Without one from the display, ESPHome's LVGL takes big-endian RGB565, and the SDL display copies only
   little-endian RGB565 straight into its texture; everything else it draws a pixel at a time. The Android package sets
@@ -313,10 +329,15 @@ With USB debugging enabled, use `adb install -r path/to/app.apk` to install a do
 from a computer. Read the firmware log with `adb logcat -s tessera`. Each tablet gets its own device identity. Clearing the app's data or
 uninstalling it clears that identity and pairing, so remove the old Home Assistant entry and add the tablet again.
 
+A release APK leaves no native backtrace when it crashes: Android writes one only for a debuggable app. Install a debug
+APK, make it crash again and read `adb logcat -b crash -d`. A debug APK has another key than a release, so the release
+has to be uninstalled first.
+
 `build.py` options: a board key (`jc8012p4a1` by default), `--panel WIDTHxHEIGHT` with `--inch` for a tablet's own
 resolution and diagonal (the board's grid, drawn at the tablet's pixels; the density, `DISPLAY_DPI`, is the diagonal in
 pixels over the one in inches, so everything keeps its size in millimetres), `--name` and `--friendly` for the name before the MAC suffix
-(`tessera-tablet`, "Tablet"), `--release`, `--abis` (`arm64-v8a,armeabi-v7a` by default), `--version-code`,
+(`tessera-tablet`, "Tablet"), `--release`, `--lint` (Android's lint too, as CI does: a call the oldest Android lacks stops
+the build), `--abis` (`arm64-v8a,armeabi-v7a` by default), `--version-code`,
 `--generate-only` (only the C++ and `firmware.cmake`), and `--host`, which builds the same sources for the desktop with
 CMake and SDL2, to check them without a device. The APK is
 `android/app/build/outputs/apk/<debug|release>/app-<debug|release>.apk`. The generated firmware and build
@@ -353,6 +374,11 @@ the work.
   behavior in device-owner mode still needs a check on a physical tablet. A failed or refused install leaves
   the update available, with Android's reason as the summary. `BootReceiver` starts the new app on
   `MY_PACKAGE_REPLACED`, and the `versionCode` (minutes since 1970) keeps every release above the last.
+
+Before Android 8 a tablet may not know the certificate authorities GitHub's certificates end in, and the check fails with
+`Trust anchor for certification path not found`. There the updater accepts the ones in `res/raw/update_roots.pem` beside
+the system's (`ExtraRoots.java`), for its own connections only. When GitHub moves to another authority, add its root to
+that file. `python3 tests/test_roots.py` checks what is accepted and refused, with JDK 17 and OpenSSL.
 
 ## Following Tessera
 

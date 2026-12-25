@@ -84,7 +84,9 @@ android {
     }
 
     lint {
-        abortOnError false
+        // lint.xml leaves out SDL's Java sources. An error in the app's own stops lintDebug (build.py --lint): most of all
+        // NewApi, a call that older Android versions lack and that ends the app there.
+        lintConfig file('lint.xml')
     }
 }
 

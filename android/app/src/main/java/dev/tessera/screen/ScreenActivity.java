@@ -253,7 +253,10 @@ public class ScreenActivity extends SDLActivity {
 
     // The app's updates (components/android_update): ScreenUpdate does them.
     public static void updateCheck() {
-        ScreenUpdate.check();
+        ScreenActivity screen = screen();
+        if (screen != null) {
+            ScreenUpdate.check(screen);
+        }
     }
 
     public static void updateInstall() {

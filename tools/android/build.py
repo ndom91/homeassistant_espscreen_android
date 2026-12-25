@@ -479,6 +479,7 @@ def main():
     parser.add_argument('--generate-only', action='store_true', help='only the C++ and firmware.cmake')
     parser.add_argument('--host', action='store_true', help='a desktop program of the same sources (cmake, SDL2)')
     parser.add_argument('--release', action='store_true', help='assembleRelease instead of assembleDebug')
+    parser.add_argument('--lint', action='store_true', help="Android's lint too, which stops on an error in the app's Java")
     parser.add_argument('--version-code', type=int, default=1, help="the app's version code: higher for every release")
     parser.add_argument('--abis', default='arm64-v8a,armeabi-v7a', help='the ABIs to build, separated by commas')
     parser.add_argument('--no-backlight', action='store_true', help='build a board that has no back_light light')
@@ -526,7 +527,7 @@ def main():
     sdl = fetch(f'https://github.com/libsdl-org/SDL/releases/download/release-{SDL_VERSION}/SDL2-{SDL_VERSION}.tar.gz',
                 DEPS / f'SDL2-{SDL_VERSION}')
     env = dict(os.environ, ANDROID_HOME=str(sdk_dir()))
-    task = 'assembleRelease' if args.release else 'assembleDebug'
+    tasks = ['assembleRelease' if args.release else 'assembleDebug'] + (['lintDebug'] if args.lint else [])
     # A release's version is its tag's, as Home Assistant's update entity compares it (ScreenUpdate.version:
     # android-v0.73.0-16 is 0.73.0.16); a build that is no release has the firmware's.
     if args.release_tag:
@@ -534,7 +535,7 @@ def main():
     else:
         found = re.search(r'#define ESPHOME_PROJECT_VERSION "([^"]+)"', (src / 'esphome/core/defines.h').read_text())
         version = found[1] if found else '0.0.0'
-    subprocess.run([str(REPO / 'android' / 'gradlew'), '-p', str(REPO / 'android'), task, f'-PfirmwareCmake={cmake}',
+    subprocess.run([str(REPO / 'android' / 'gradlew'), '-p', str(REPO / 'android'), *tasks, f'-PfirmwareCmake={cmake}',
                     f'-PsdlDir={sdl}', f'-Pabis={args.abis}', f'-PversionCode={args.version_code}',
                     f'-PversionName={version}', f'-PreleaseTag={args.release_tag}',
                     f'-PupdateRepo={args.update_repo}', f'-Ppanel={size}'], check=True, env=env)
