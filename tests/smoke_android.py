@@ -2,8 +2,8 @@
 
     .esphome/venv/bin/python tests/smoke_android.py app-debug.apk [--serial emulator-5554]
 
-Passes when the same process lives through all of it and the charts are on the screen. Changes display settings of the
-device and puts them back; meant for an emulator.
+Passes when the same process lives through all of it, another language starts the app again in that language, and the
+charts are on the screen. Changes display settings of the device and puts them back; meant for an emulator.
 """
 import argparse
 import struct
@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from layouts import send_pages  # noqa: E402
+from layouts import language, send_pages, tessera_languages  # noqa: E402
 
 APP = 'dev.tessera.screen'
 PORT = 16053
@@ -57,11 +57,47 @@ def day(device, sdk):
     yield 'density', [['wm', 'density', '200']], [['wm', 'density', 'reset']]
     if sdk >= 29:
         yield 'dark mode', [['cmd', 'uimode', 'night', 'yes']], [['cmd', 'uimode', 'night', 'no']]
-    if sdk >= 33:
-        yield 'language', [['cmd', 'locale', 'set-app-locales', APP, '--locales', 'de-DE']], \
-            [['cmd', 'locale', 'set-app-locales', APP, '--locales', '']]
     yield 'home and back', [['input', 'keyevent', 'KEYCODE_HOME']], [['am', 'start', '-n', f'{APP}/.ScreenActivity']]
     yield 'screen off and on', [['input', 'keyevent', 'KEYCODE_SLEEP']], [['input', 'keyevent', 'KEYCODE_WAKEUP']]
+
+
+def languages(device, sdk):
+    """The app in other languages, each a new start of it; what went wrong, or None. Ends as it began."""
+    def after(what, change, chosen, spoken):
+        before = device.pid()
+        change()
+        deadline = time.monotonic() + 40
+        while device.pid() in ('', before):
+            if time.monotonic() > deadline:
+                raise AssertionError(f'{what}: the app did not start again')
+            time.sleep(.5)
+        now = language(PORT)
+        if (now['chosen'], now['spoken']) != (chosen, spoken):
+            raise AssertionError(f'{what}: {now["chosen"]}, speaking {now["spoken"]}, instead of {chosen}, {spoken}')
+        print(f'ok: {what}', flush=True)
+
+    def choose(name):
+        return lambda: language(PORT, choose=name)
+
+    def restart():
+        device.shell('am', 'force-stop', APP)
+        device.start()
+
+    def locales(tags):
+        return lambda: device.shell('cmd', 'locale', 'set-app-locales', APP, '--locales', tags)
+
+    try:
+        known, first = tessera_languages(), language(PORT)
+        if set(first['options']) != {'Automatic', *known} or first['chosen'] != 'Automatic':
+            raise AssertionError(f'languages: {first}, and Tessera has {sorted(known)}')
+        after('Italiano chosen', choose('Italiano'), 'Italiano', 'it')
+        after('Italiano kept', restart, 'Italiano', 'it')
+        after('Automatic again', choose('Automatic'), 'Automatic', first['spoken'])
+        if sdk >= 33:
+            after("the tablet's own language", locales('de-DE'), 'Automatic', 'de')
+            after("the tablet's old language", locales("''"), 'Automatic', first['spoken'])
+    except Exception as wrong:  # an app that is gone answers with one of several; the log says why
+        return f'{type(wrong).__name__}: {wrong}'
 
 
 def main():
@@ -109,8 +145,15 @@ def main():
         feed.join(60)
         alive(what)
 
+    processes = [first]
     if device.pid() == first:
         device.start()
+        wrong = languages(device, sdk)
+        if wrong:
+            failures.append(wrong)
+            print(f'FAILED: {wrong}', flush=True)
+        first = device.pid()
+        processes.append(first)
         # While the pages come: the screen turns its lines grey soon after they stop.
         feed = threading.Thread(target=lambda: send_quietly(rounds=10), daemon=True)
         feed.start()
@@ -126,7 +169,7 @@ def main():
     log = device.run('logcat', '-d', '-v', 'threadtime', '-T', began)
     # Date, time, process: a crash of another app is not ours.
     failures += [line for line in log.splitlines() if ('Fatal signal' in line or 'FATAL EXCEPTION' in line)
-                 and line.split()[2] == first]
+                 and line.split()[2] in processes]
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=True)
         (args.keep / 'logcat.txt').write_text(log)

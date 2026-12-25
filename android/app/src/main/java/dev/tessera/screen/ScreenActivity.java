@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
@@ -37,9 +38,9 @@ import java.net.InetSocketAddress;
  * of the lock screen, as a screen on a wall is: only the firmware's own standby dims it. The firmware calls the static
  * methods below from its own thread (android_main.cpp) for what the ESPHome host platform cannot do on a tablet:
  * announce itself over mDNS, set the screen's brightness, restart, lock the tablet to the app (its Kiosk lock switch),
- * read the battery, play Home Assistant's media and update the app. Wi-Fi stays out of power saving while the app runs, as on
- * Tessera's ESP32 screens, so Home Assistant's messages and a finger's actions do not wait for the access point's next
- * beacon.
+ * read the battery, play Home Assistant's media, update the app and say its language. Wi-Fi stays out of power saving
+ * while the app runs, as on Tessera's ESP32 screens, so Home Assistant's messages and a finger's actions do not wait for
+ * the access point's next beacon.
  */
 public class ScreenActivity extends SDLActivity {
     private static final String TAG = "tessera";
@@ -54,6 +55,8 @@ public class ScreenActivity extends SDLActivity {
     private volatile boolean shareCamera;
     private String videoPassword = "";
     private RtspServer video;
+    // The languages the firmware chose from when it started; null until it has.
+    private volatile String speaking;
     // What the firmware's Kiosk lock switch asks for; applied again whenever the app comes to the front, since Android
     // pins only an activity in front.
     private boolean kioskWanted;
@@ -99,6 +102,13 @@ public class ScreenActivity extends SDLActivity {
         }
         applyKioskLock();
         refreshVideo();
+        followLanguage();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration changed) {
+        super.onConfigurationChanged(changed);
+        followLanguage();
     }
 
     @Override
@@ -120,6 +130,51 @@ public class ScreenActivity extends SDLActivity {
 
     private static native void requestSave();
     private static native void cameraChanged();
+    private static native void languageChanged();
+
+    /** The languages the firmware picks its own from as it starts, the first it has: "it-IT,en-US". */
+    public static String languages() {
+        ScreenActivity activity = screen();
+        if (activity == null) return "";
+        activity.speaking = activity.wantedLanguages();
+        return activity.speaking;
+    }
+
+    /** The code chosen with the firmware's Language select, empty while the app follows the tablet's language. */
+    public static String language() {
+        ScreenActivity activity = screen();
+        return activity == null ? "" : activity.getPreferences(MODE_PRIVATE).getString("language", "");
+    }
+
+    public static void setLanguage(String code) {
+        ScreenActivity activity = screen();
+        if (activity == null) return;
+        // Written before this returns: the restart that follows ends the process.
+        activity.getPreferences(MODE_PRIVATE).edit().putString("language", code).commit();
+        activity.runOnUiThread(activity::followLanguage);
+    }
+
+    /**
+     * Another language wanted than the firmware speaks: it starts again, since a text once drawn stays as it is. Only in
+     * front, where Android lets an app start itself; else onResume comes back to it.
+     */
+    private void followLanguage() {
+        if (resumed && speaking != null && !speaking.equals(wantedLanguages())) {
+            Log.i(TAG, "another language: " + wantedLanguages());
+            languageChanged();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private String wantedLanguages() {
+        String chosen = language();
+        if (!chosen.isEmpty()) return chosen;
+        Configuration now = getResources().getConfiguration();
+        String tags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                ? now.getLocales().toLanguageTags() : now.locale.toLanguageTag();
+        // Without the regional preferences Android 14 adds to a tag ("en-GB-u-mu-celsius").
+        return tags.replaceAll("-u-[^,]*", "");
+    }
 
     // Only the local Extras switch can opt in. Android permission on its own never turns sharing on.
     public static boolean cameraEnabled() {

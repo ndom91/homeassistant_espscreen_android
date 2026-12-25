@@ -109,6 +109,7 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
   `dpm set-device-owner`), it allows itself lock task once and for good (`setLockTaskPackages`; taking it away makes
   Android clear the app's task, which closed the app at every start), so nothing asks, and disables the keyguard and the
   status bar and sets "stay awake while plugged in". Off stops lock task and undoes the rest.
+- **The language.** `languages()` says which ones the firmware may speak ("Language", below).
 - **The battery.** `batteryLevel()` and `batteryCharging()` read Android's sticky battery broadcast.
 
 The firmware lives as long as its activity. Android starts an activity anew for every configuration change its manifest
@@ -119,6 +120,29 @@ add the new ones when `compileSdk` goes up.
 "all of it" is `0xFFFFFFFF`, which wraps on a 32-bit tablet, and the answer is then a length of 4 GB. LVGL copies every
 text a card draws itself (`draw_text.h`: the meter, the calendar, the weather chart), so one such card ended the app.
 Android 6 no longer does this.
+
+### Language
+
+Tessera builds one language into an ESP32 screen, its home's, and builds the screen again for another. One app is for
+every home, so it has every language of the Tessera release in `tessera/`. They are read from
+`tessera/screen_manager/translations/` in each build: a new language or a better text comes with the Tessera release that
+brings it, and nothing here names a language.
+
+Tessera's browser preview already chooses a language while it runs, and the app uses its code: `host_definitions()`
+(`screen_text_gen.py`) writes a table for each language, and `screen_text::choose()` picks one. `build.py` turns that on
+with `SCREEN_TEXT_LANGUAGES`, gives the text fonts the letters of every script (`SCRIPT_GLYPHS_...` in Tessera's
+`core.yaml`), and changes two places in Tessera's `smart_display/__init__.py`: the call that writes one language's table,
+and the loop that sets a plugin's texts. When a Tessera release changes either, the build stops and names it. A plugin
+speaks the languages its author wrote, and English in any other.
+
+`android_main.cpp` picks the language before the firmware starts: the one chosen with the **Language** select in Home
+Assistant, or with **Automatic** the first of Android's languages that Tessera has. Without one it is English. A text once
+drawn stays as it is, so another language starts the app again, at once when it is in front and otherwise when it comes
+back to the front.
+
+The **Screen language** sensor reports the language, and Tessera sends its own words in it. Tessera does not tell a screen
+the language of Home Assistant, so the app can't follow that one. While the two differ, Tessera may show a note about a
+missing ESPHome profile: it would build the screen again, which it can't for the app.
 
 ### Display
 
@@ -371,8 +395,9 @@ The emulator's mDNS does not reach the LAN.
 supported; Android 5 to 7 installs and gets fixes where they are found, but nothing here runs on it.
 
 - **`tests/smoke_android.py app-debug.apk`** starts the app on the connected device or emulator, sends it pages as Screen
-  Manager does (`tests/layouts.py`), and meanwhile changes the font size, the density, dark mode and the language, goes
-  home and back, and turns the screen off and on. The same process has to live through it and show its charts. CI does this
+  Manager does (`tests/layouts.py`), and meanwhile changes the font size, the density and dark mode, goes home and back,
+  and turns the screen off and on. The same process has to live through it. Then it changes the language, in Home
+  Assistant and in Android, and the app has to start again in the new one and show its charts. CI does this
   on Android 8.0, 11 and 15. It puts the device's settings back and removes the app first, so use an emulator.
 - **`tests/smoke_host.py`** sends the same pages to the desktop build (`--host`) under AddressSanitizer, which stops at
   the first access past the end of a buffer. The file's head has the commands.

@@ -12,6 +12,7 @@
 // - What the host platform cannot do on a tablet goes to the activity (ScreenActivity.java) through JNI: the mDNS
 //   announcement, the screen brightness, the media player, the app's updates, and a restart, which relaunches the app
 //   instead of ending it.
+// - The firmware carries every language of Tessera's; the tablet's, or the one chosen, is picked before it starts.
 #include <SDL.h>
 #include <android/log.h>
 #include <sys/system_properties.h>
@@ -27,12 +28,14 @@
 #include <cstring>
 #include <cstdlib>
 #include <random>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "crash_report.h"
 #include "esphome/components/api/api_server.h"
+#include "esphome/components/smart_display/screen_text.h"
 #include <sodium/crypto_hash_sha256.h>
 #include <sodium/utils.h>
 #include "esphome/core/hal.h"
@@ -45,6 +48,7 @@ namespace {
 uint8_t screen_host_mac[6];
 std::atomic<bool> save_wanted{false};
 std::atomic<bool> camera_changed{false};
+std::atomic<bool> language_changed{false};
 
 // A static method of the activity's class, called from the firmware's thread (SDL attaches it to the JVM) by `call`
 // (env, class, method), or `fallback` when there is none. Every local reference is let go: this thread never returns to
@@ -74,6 +78,29 @@ template<typename... Args> void call_activity(const char *method, const char *si
     env->CallStaticVoidMethod(type, id, args...);
     return 0;
   });
+}
+
+// What a static method of the activity without arguments says, "" when it cannot.
+std::string activity_text(const char *method) {
+  return with_activity(method, "()Ljava/lang/String;", std::string(), [](JNIEnv *env, jclass type, jmethodID id) {
+    auto text = static_cast<jstring>(env->CallStaticObjectMethod(type, id));
+    std::string result;
+    if (text != nullptr) {
+      const char *chars = env->GetStringUTFChars(text, nullptr);
+      result = chars;
+      env->ReleaseStringUTFChars(text, chars);
+      env->DeleteLocalRef(text);
+    }
+    return result;
+  });
+}
+
+// The first of the languages the activity names ("it-IT,en-US") that Tessera has, else English.
+void choose_language() {
+  std::istringstream tags(activity_text("languages"));
+  for (std::string tag; std::getline(tags, tag, ',') && !screen_text::choose(tag.c_str());) {
+  }
+  __android_log_print(ANDROID_LOG_INFO, "tessera", "language: %s", screen_text::LANGUAGE);
 }
 
 // The install's MAC address from <storage>/mac, made the first time: random, locally administered (bit 1 of the first
@@ -266,20 +293,20 @@ void update_check() { call_activity("updateCheck", "()V"); }
 
 void update_install() { call_activity("updateInstall", "()V"); }
 
-std::string update_status() {
-  return with_activity("updateStatus", "()Ljava/lang/String;", std::string(),
-                       [](JNIEnv *env, jclass type, jmethodID id) {
-                         auto text = static_cast<jstring>(env->CallStaticObjectMethod(type, id));
-                         std::string result;
-                         if (text != nullptr) {
-                           const char *chars = env->GetStringUTFChars(text, nullptr);
-                           result = chars;
-                           env->ReleaseStringUTFChars(text, chars);
-                           env->DeleteLocalRef(text);
-                         }
-                         return result;
-                       });
+std::string update_status() { return activity_text("updateStatus"); }
+
+std::string language() { return activity_text("language"); }
+
+void set_language(const std::string &code) {
+  auto *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+  if (env == nullptr)
+    return;
+  jstring jcode = env->NewStringUTF(code.c_str());
+  call_activity("setLanguage", "(Ljava/lang/String;)V", jcode);
+  env->DeleteLocalRef(jcode);
 }
+
+bool take_language_change() { return language_changed.exchange(false); }
 
 }  // namespace screen_host
 
@@ -291,6 +318,10 @@ extern "C" JNIEXPORT void JNICALL Java_dev_tessera_screen_ScreenActivity_request
 
 extern "C" JNIEXPORT void JNICALL Java_dev_tessera_screen_ScreenActivity_cameraChanged(JNIEnv *, jclass) {
   camera_changed = true;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_dev_tessera_screen_ScreenActivity_languageChanged(JNIEnv *, jclass) {
+  language_changed = true;
 }
 
 namespace esphome {
@@ -336,5 +367,6 @@ extern "C" int SDL_main(int argc, char *argv[]) {
   SDL_SetMainReady();
   if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 || SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8) != 0)
     __android_log_print(ANDROID_LOG_WARN, "tessera", "could not ask for an RGBA window: %s", SDL_GetError());
+  choose_language();
   return esphome_host_main(argc, argv);
 }
