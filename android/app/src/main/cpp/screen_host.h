@@ -64,6 +64,8 @@ int media_state();
 void update_check();
 void update_install();
 std::string update_status();
+// The app's last native crash in one line, "None" without one (crash_report.cpp).
+std::string last_crash();
 #else
 inline void announce(const std::string &, const std::string &, uint16_t, const std::vector<std::string> &) {}
 inline void backlight(float) {}
@@ -81,6 +83,7 @@ inline void media_volume(float) {}
 inline int media_state() { return MEDIA_IDLE; }
 inline void update_check() {}
 inline void update_install() {}
+inline std::string last_crash() { return "None"; }
 inline std::string update_status() { return "2\n-1\ndev\ndev\n\n"; }
 #endif
 

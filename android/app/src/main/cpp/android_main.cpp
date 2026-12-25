@@ -14,6 +14,7 @@
 //   instead of ending it.
 #include <SDL.h>
 #include <android/log.h>
+#include <sys/system_properties.h>
 #include <jni.h>
 
 #include <atomic>
@@ -30,6 +31,7 @@
 #include <thread>
 #include <vector>
 
+#include "crash_report.h"
 #include "esphome/components/api/api_server.h"
 #include <sodium/crypto_hash_sha256.h>
 #include <sodium/utils.h>
@@ -132,9 +134,31 @@ void logcat_for_stdout() {
     pthread_detach(thread);
 }
 
+std::string property(const char *name) {
+  char value[PROP_VALUE_MAX] = "";
+  __system_property_get(name, value);
+  return value;
+}
+
+// Which app runs on which tablet, for a crash report.
+std::string about() {
+#if defined(__aarch64__)
+  const char *abi = "arm64-v8a";
+#elif defined(__arm__)
+  const char *abi = "armeabi-v7a";
+#else
+  const char *abi = "x86_64";
+#endif
+  return std::string("Tessera Screen " ESPHOME_PROJECT_VERSION " ") + abi + ", Android " +
+         property("ro.build.version.release") + ", " + property("ro.product.manufacturer") + " " +
+         property("ro.product.model") + ", chip " + property("ro.board.platform");
+}
+
 }  // namespace
 
 namespace screen_host {
+
+std::string last_crash() { return crash_report::last(); }
 
 void announce(const std::string &name, const std::string &type, uint16_t port, const std::vector<std::string> &txt) {
   auto *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
@@ -296,6 +320,7 @@ extern "C" int SDL_main(int argc, char *argv[]) {
     __android_log_write(ANDROID_LOG_FATAL, "tessera", "no app storage: cannot keep settings or a MAC address");
     return 1;
   }
+  crash_report::install(storage, about());
   setenv("ESPHOME_PREFDIR", storage, 1);
   setenv("HOME", storage, 1);
   load_mac(storage);

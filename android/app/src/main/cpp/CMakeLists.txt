@@ -50,7 +50,7 @@ if(ANDROID)
   set(SDL_STATIC OFF CACHE BOOL "" FORCE)
   set(SDL_TEST OFF CACHE BOOL "" FORCE)
   add_subdirectory(${SDL_DIR} SDL2)
-  add_library(main SHARED ${FIRMWARE_SOURCES} android_main.cpp strnlen.c)
+  add_library(main SHARED ${FIRMWARE_SOURCES} android_main.cpp crash_report.cpp strnlen.c)
   set(TARGET main)
   # The host platform's functions android_main.cpp replaces, renamed in their own file: main() runs the firmware and
   # SDL's shell calls SDL_main, which calls it under the new name; arch_restart() ends the process, which on Android

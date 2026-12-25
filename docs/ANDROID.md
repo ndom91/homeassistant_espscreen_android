@@ -13,8 +13,8 @@ and setting it up: [the README](../README.md).
 - `components/android_audio/`: the tablet's speaker as an ESPHome speaker, and its media player ("Sound", below).
 - `components/android_update/`: the app's own updates as Home Assistant's Firmware entity ("Updates", below).
 - `components/host_glass/`: Tessera's glass for the SDL display, for its motion layer ("Display", below).
-- `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp`, `strnlen.c` and
-  `screen_host.h`; `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full
+- `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp`,
+  `crash_report.cpp`, `strnlen.c` and `screen_host.h`; `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full
   screen, in front of the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`.
   The launcher icon is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from
   Android 8.
@@ -329,10 +329,6 @@ With USB debugging enabled, use `adb install -r path/to/app.apk` to install a do
 from a computer. Read the firmware log with `adb logcat -s tessera`. Each tablet gets its own device identity. Clearing the app's data or
 uninstalling it clears that identity and pairing, so remove the old Home Assistant entry and add the tablet again.
 
-A release APK leaves no native backtrace when it crashes: Android writes one only for a debuggable app. Install a debug
-APK, make it crash again and read `adb logcat -b crash -d`. A debug APK has another key than a release, so the release
-has to be uninstalled first.
-
 `build.py` options: a board key (`jc8012p4a1` by default), `--panel WIDTHxHEIGHT` with `--inch` for a tablet's own
 resolution and diagonal (the board's grid, drawn at the tablet's pixels; the density, `DISPLAY_DPI`, is the diagonal in
 pixels over the one in inches, so everything keeps its size in millimetres), `--name` and `--friendly` for the name before the MAC suffix
@@ -350,6 +346,35 @@ with the same key. CI reads the keystore from the secret `TESSERA_KEYSTORE_BASE6
 On the Android emulator the API is on the emulator's own network: `adb forward tcp:16053 tcp:6053` brings it to the
 computer's loopback, and Home Assistant on another machine needs a relay from the computer's LAN address to that port.
 The emulator's mDNS does not reach the LAN.
+
+## Crash reports
+
+Android writes a native backtrace only for a debuggable app, so the app keeps its own (`crash_report.cpp`). A handler for
+the signals a crash raises writes `crash.new` in the app's storage: the time, the signal, the app's version and build, the
+tablet, the calls that led there and the memory maps around the fault. Then the crash goes on to Android as before. The
+next start logs the report and keeps it as `crash.txt`. The **Last crash** sensor in Home Assistant shows its first line,
+such as `2026-12-25 14:05 SIGSEGV in libmain.so+0x1f4c0 (SDLThread)`, or `None`. Nothing is sent anywhere else.
+
+To read a report from a tablet with USB debugging on, start the app again and run:
+
+```bash
+adb logcat -d -s tessera | grep 'crash: ' > report.txt
+```
+
+The addresses become functions and lines with the unstripped libraries of the same build. A release's run, and a
+run of the **Android** workflow by hand, keeps them for 90 days as the artifact `symbols-<size>`; for a build of your own
+they are under `android/app/build/intermediates/merged_native_libs/`. The report names its build, and the tool refuses
+another's:
+
+```bash
+python3 tools/android/symbolize.py report.txt symbols/arm64-v8a
+```
+
+On 32-bit ARM the unwinder does not get past the signal, so the report lists what the stack holds of the app's own code
+instead (`on the stack`): the calls that led to the crash, with some among them that were already over.
+
+`python3 tests/test_crash_report.py` crashes a program on purpose and checks its report, with an NDK, and Docker when it
+does not run on Linux. A Java exception is not caught here; Android logs those itself (`adb logcat -b crash -d`).
 
 ## Updates
 

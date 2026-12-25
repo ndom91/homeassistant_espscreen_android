@@ -170,6 +170,23 @@ jobs:
           name: tessera-screen-${{ matrix.size }}
           path: dist/*.apk
 
+      # What names the lines of a crash report (docs/ANDROID.md, "Crash reports"): the libraries before Gradle strips them.
+      # About 100 MB for each size, so only for APKs that go on somebody's tablet: a release's, and those of a run by hand.
+      - name: Symbols
+        if: inputs.release || github.event_name == 'workflow_dispatch'
+        run: |
+          libraries=$(find android/app/build/intermediates/merged_native_libs/release -type d -name lib)
+          for abi in arm64-v8a armeabi-v7a; do
+            mkdir -p "symbols/${abi}"
+            cp "${libraries}/${abi}/libmain.so" "${libraries}/${abi}/libSDL2.so" "symbols/${abi}/"
+          done
+      - uses: actions/upload-artifact@v4
+        if: inputs.release || github.event_name == 'workflow_dispatch'
+        with:
+          name: symbols-${{ matrix.size }}
+          path: symbols
+          retention-days: 90
+
   release:
     if: inputs.release
     needs: [tag, apk]
@@ -183,6 +200,7 @@ jobs:
           submodules: true
       - uses: actions/download-artifact@v4
         with:
+          pattern: tessera-screen-*
           path: dist
           merge-multiple: true
       - name: GitHub release

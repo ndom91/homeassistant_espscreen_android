@@ -109,6 +109,7 @@ BOOT_AUDIO = r'''
 #   installs it;
 # - the settings saved every 10 s instead of ESPHome's 60, and at once when the app leaves the screen: Android ends an
 #   app without warning far more often than an ESP32 loses power, and the host platform keeps them only in its file;
+# - when and where the app last crashed (crash_report.cpp), so a crash is seen without a computer at the tablet;
 # - Tessera's motion (tessera/docs/MOTION.md) through a glass of the host's (components/host_glass): dims laid on the
 #   picture in place.
 TABLET = r'''
@@ -212,6 +213,14 @@ sensor:
       id(tablet_battery_charging).publish_state(screen_host::battery_charging());
       int level = screen_host::battery_level();
       return level < 0 ? NAN : static_cast<float>(level);
+
+text_sensor:
+  - platform: template
+    name: "Last crash"
+    icon: mdi:alert-octagon-outline
+    entity_category: diagnostic
+    update_interval: 24h
+    lambda: return {screen_host::last_crash()};
 
 binary_sensor:
   - platform: template

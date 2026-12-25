@@ -100,6 +100,9 @@ For a manual update, install the newer APK over the existing app to keep your se
   `6053`.
 - **Waiting for Tessera** means the tablet hasn't received a layout yet. Open it in Tessera, add a tile
   and click **Save & send**.
+- **The app closed by itself?** The tablet's **Last crash** sensor in Home Assistant says when and where. Include it
+  when you [open an issue](https://github.com/ndom91/homeassistant_espscreen_android/issues), with the
+  [full report](docs/ANDROID.md#crash-reports) if you can.
 - **Stuck in kiosk mode?** Turn off **Kiosk lock** on the tablet's ESPHome device in Home Assistant.
 
 ## Development
