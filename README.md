@@ -20,8 +20,9 @@ Assistant if you haven't already.
 
 > [!IMPORTANT]
 > **On Android 5 to 7, install the latest release by hand once** if you have 0.80.0 or older. Those versions may not
-> find or install updates, and on 32-bit tablets with Android 5 they crash when you add a sensor tile. Updates from
-> Home Assistant work after that. Install the APK [over the existing app](#updating) to keep your settings.
+> find or install updates, and on 32-bit tablets with Android 5 they crash when you add a sensor tile. After
+> that, updates from Home Assistant should work. Install the APK [over the existing app](#updating) to keep your
+> settings.
 
 ## What you get
 
