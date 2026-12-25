@@ -13,7 +13,7 @@ and setting it up: [the README](../README.md).
 - `components/android_audio/`: the tablet's speaker as an ESPHome speaker, and its media player ("Sound", below).
 - `components/android_update/`: the app's own updates as Home Assistant's Firmware entity ("Updates", below).
 - `components/android_display/`: the tablet's screen without OpenGL, and the finger on it ("Display", below).
-- `components/host_glass/`: Tessera's glass for the SDL display, for its motion layer ("Display", below).
+- `components/host_glass/`: Tessera's glass on a tablet or a desktop, for its motion layer ("Display", below).
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp`,
   `crash_report.cpp`, `strnlen.c` and `screen_host.h`; `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full
   screen, in front of the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`.
@@ -122,29 +122,28 @@ Android 6 no longer does this.
 
 ### Display
 
-ESPHome's SDL display draws into a texture in software, and SDL puts the whole picture in the window through OpenGL ES.
-`android_main.cpp` asks for a window with alpha (`RGBA_8888`) before ESPHome opens it. SDL's own choice is `RGBX_8888`,
-for which some tablets hand out packed 24-bit buffers: three bytes a pixel where the GPU's driver was set up for four.
-SDL logs what it got at every start: `adb logcat -s SDL/APP` shows `pixel format wanted ..., got ...`, and the two
-should be the same.
-
-`build.py --display window` leaves OpenGL out: `components/android_display` instead of ESPHome's `sdl` display. It keeps
-the picture in RGB565, as LVGL draws it, and copies what changed into the window's own buffer with `ANativeWindow_lock`.
-No graphics driver takes part, so a driver's bug cannot end the app. Releases still use `sdl`, until this has run on
-enough real tablets; CI tests both.
+`components/android_display` keeps the picture in RGB565, as LVGL draws it, and copies what changed into the window's own
+buffer with `ANativeWindow_lock`. No graphics driver takes part, so a driver's bug cannot end the app.
 
 - **What is written follows the buffer Android gives**, its format and its stride, whatever was asked for: 16, 24 and 32
-  bits a pixel. The emulator gives `RGB_565`; the log says what a tablet gives (`window: 1280 x 800, format 4`).
-- **Once per frame.** `host_glass` shows the picture when LVGL flushed a frame's last area. The `sdl` display sends the
-  whole picture for each area. For the same six layouts the app took 0.29 s of CPU time on the emulator, against 0.92 to
-  1.03 s with `sdl`.
+  bits a pixel. The log says what a tablet gives: `window: 1280 x 800, format 4` is `RGB_565`.
+- **Once per frame.** `host_glass` shows the picture when LVGL flushed a frame's last area.
 - **The window comes and goes** on Android's own thread (`ScreenSurface.java`), under one lock with the drawing. Without
   one the picture goes on changing, and a new window gets all of it.
 - **Scaling** is Android's: the buffer has the panel's size, and the view the panel's shape, with black bars beside it.
 - **A finger** comes straight from the view. A tap shorter than the 20 ms between two reads still counts.
 
-Run the **Android** workflow by hand with `display: window` for APKs to try on a tablet. They install over a release and
+`build.py --display sdl` builds with ESPHome's own `sdl` display instead, as every release up to 0.80.0 did and the
+desktop build (`--host`) does. SDL draws into a texture in software and puts the whole picture in the window through
+OpenGL ES, for each area that changed. For the same six layouts that took 0.92 to 1.03 s of CPU time on the emulator,
+against 0.29 s, and about five times as much on an Android 17 phone. CI tests both. Should a tablet have trouble with
+the window, run the **Android** workflow by hand with `display: sdl` for APKs to compare. They install over a release and
 keep its settings; a later release then has to be installed by hand, since such a build looks for no updates.
+
+For `sdl`, `android_main.cpp` asks for a window with alpha (`RGBA_8888`) before ESPHome opens it. SDL's own choice is
+`RGBX_8888`, for which some tablets hand out packed 24-bit buffers: three bytes a pixel where the GPU's driver was set up
+for four. SDL logs what it got at every start: `adb logcat -s SDL/APP` shows `pixel format wanted ..., got ...`, and the
+two should be the same.
 
 Two changes make the display closer to a P4's glass:
 
@@ -154,9 +153,9 @@ Two changes make the display closer to a P4's glass:
   250 ms down to 90 to 100 ms; a redraw of every card, which is LVGL's own drawing, stays about 300 ms.
 - **A glass of the host's** (`components/host_glass`). Tessera's motion layer (`tessera/docs/MOTION.md`) lays a dim on
   the glass itself when the firmware may write the frame buffer (`glass::direct()`), as on a P4 or an S3 with an RGB
-  panel. The SDL display has no frame buffer the firmware may write, so `host_glass` keeps one: a copy of every pixel
-  LVGL flushes (its flush is wrapped), which is what the window shows. Tessera's veil writes into the copy and
-  `host_present()` puts it in the window, after each of its four passes. A turned LVGL (ESPHome turns the flush) or a
+  panel. With `android_display` that is the picture it keeps. The SDL display has none, so `host_glass` keeps one: a
+  copy of every pixel LVGL flushes (its flush is wrapped), which is what the window shows. Tessera's veil writes into it
+  and `host_present()` puts it in the window, after each of its four passes. A turned LVGL (ESPHome turns the flush) or a
   copy that is not whole yet leaves the veil off, and LVGL draws the dim as before. With it `hw::caps().motion` is
   true, and a veil over the whole 1280 x 800 glass takes about 65 ms on the emulator.
   - `build.py` (`components()`) adds `GLASS_HOST` to the gates of Tessera's `glass.h` and `glass_core.cpp`, and the
@@ -461,4 +460,4 @@ the updated submodule and plugin lock together.
   panel off would need a way to switch it on again by touch, which Android does not give an app.
 - **Very short taps can be missed** with the `sdl` display. ESPHome's SDL touchscreen reads the pointer every 20 ms, and
   a tap shorter than that may fall between two reads. A finger normally presses longer.
-- **High-resolution tablets** (2560 x 1600) scale the board's picture in software on every frame; not measured yet.
+- **High-resolution tablets** (2560 x 1600) get the board's picture scaled up; not measured yet.

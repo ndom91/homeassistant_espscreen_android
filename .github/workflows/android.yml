@@ -30,10 +30,10 @@ on:
         type: string
         default: all
       display:
-        description: How the picture reaches the screen (docs/ANDROID.md, "Display"); a release takes sdl
+        description: How the picture reaches the screen (docs/ANDROID.md, "Display"); a release takes window
         type: choice
-        options: [sdl, window]
-        default: sdl
+        options: [window, sdl]
+        default: window
   workflow_call:
     inputs:
       ref:
@@ -167,7 +167,7 @@ jobs:
         shell: bash
         env:
           TESSERA_BUILD_PLUGINS: ${{ (inputs.release || !inputs.plugins) && 'all' || inputs.plugins }}
-          TESSERA_DISPLAY: ${{ !inputs.release && inputs.display || 'sdl' }}
+          TESSERA_DISPLAY: ${{ !inputs.release && inputs.display || 'window' }}
           TESSERA_KEYSTORE_PASSWORD: ${{ secrets.TESSERA_KEYSTORE_PASSWORD }}
           TESSERA_KEY_ALIAS: ${{ secrets.TESSERA_KEY_ALIAS }}
           TESSERA_KEY_PASSWORD: ${{ secrets.TESSERA_KEY_PASSWORD }}

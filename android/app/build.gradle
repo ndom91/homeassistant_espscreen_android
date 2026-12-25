@@ -17,7 +17,7 @@ def keystore = System.getenv('TESSERA_KEYSTORE')
 def releaseTag = project.findProperty('releaseTag') ?: ''
 def updateRepo = project.findProperty('updateRepo') ?: ''
 def panel = project.findProperty('panel') ?: ''
-// Whether the firmware draws in the window itself (build.py --display window); else SDL shows it through OpenGL ES.
+// Whether the firmware draws in the window itself (as build.py has it by default); else SDL shows it through OpenGL ES.
 def ownWindow = project.findProperty('ownWindow') == 'true'
 
 android {
