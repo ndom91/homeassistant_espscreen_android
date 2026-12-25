@@ -361,9 +361,10 @@ To read a report from a tablet with USB debugging on, start the app again and ru
 adb logcat -d -s tessera | grep 'crash: ' > report.txt
 ```
 
-The addresses become functions and lines with the unstripped libraries of the same build. CI keeps those of every size for
-90 days as the artifact `symbols-<size>` of its run; for a build of your own they are under
-`android/app/build/intermediates/merged_native_libs/`. The report names its build, and the tool refuses another's:
+The addresses become functions and lines with the unstripped libraries of the same build. A release's run, and a
+run of the **Android** workflow by hand, keeps them for 90 days as the artifact `symbols-<size>`; for a build of your own
+they are under `android/app/build/intermediates/merged_native_libs/`. The report names its build, and the tool refuses
+another's:
 
 ```bash
 python3 tools/android/symbolize.py report.txt symbols/arm64-v8a
