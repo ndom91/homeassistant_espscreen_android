@@ -41,7 +41,9 @@ class Device:
         self.run('forward', f'tcp:{PORT}', 'tcp:6053')
 
     def start(self):
-        self.shell('am', 'start', '-W', '-n', f'{APP}/.ScreenActivity')
+        # Without am's -W: Android 8 waits for ever for an app that comes to the front of a screen that is off.
+        self.shell('input', 'keyevent', 'KEYCODE_WAKEUP')
+        self.shell('am', 'start', '-n', f'{APP}/.ScreenActivity')
 
     def screenshot(self):
         """(width, height, RGBA bytes) of the screen: `screencap` without a file format."""
