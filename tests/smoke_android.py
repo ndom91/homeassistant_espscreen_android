@@ -18,6 +18,8 @@ from layouts import send_pages  # noqa: E402
 
 APP = 'dev.tessera.screen'
 PORT = 16053
+# A line crosses each of three charts: some hundreds of pixels at the least, whatever the size of the screen.
+CHARTS = 300
 
 
 class Device:
@@ -96,7 +98,7 @@ def main():
         if device.pid() != first:
             break  # one failure ends the process; what follows would only repeat it
         # Pages keep coming meanwhile, as they do at home.
-        feed = threading.Thread(target=lambda: send_quietly(), daemon=True)
+        feed = threading.Thread(target=send_quietly, daemon=True)
         feed.start()
         for command in there:
             device.shell(*command)
@@ -109,11 +111,14 @@ def main():
 
     if device.pid() == first:
         device.start()
-        send_pages(PORT)
-        width, height, pixels = device.screenshot()
-        orange = chart_pixels(pixels)
-        # A line crosses each of three charts: some hundreds of pixels at the least, whatever the size of the screen.
-        if orange < 300:
+        # While the pages come: the screen turns its lines grey soon after they stop.
+        feed = threading.Thread(target=lambda: send_quietly(rounds=10), daemon=True)
+        feed.start()
+        orange = 0
+        while orange < CHARTS and feed.is_alive():
+            width, height, pixels = device.screenshot()
+            orange = chart_pixels(pixels)
+        if orange < CHARTS:
             failures.append(f'no charts on the screen ({orange} pixels of their lines, {width}x{height})')
         print(f'charts: {orange} pixels of their lines at {width}x{height}', flush=True)
         alive('the end')
@@ -132,10 +137,10 @@ def main():
     print('passed')
 
 
-def send_quietly():
+def send_quietly(rounds=2):
     """Pages while the app may be away: a lost connection is the point then, not a failure."""
     try:
-        send_pages(PORT, rounds=2, pause=.7, patience=5)
+        send_pages(PORT, rounds=rounds, pause=.7, patience=5)
     except Exception as lost:
         print(f'  (pages interrupted: {type(lost).__name__})', flush=True)
 
