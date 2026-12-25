@@ -75,7 +75,8 @@ def main():
     device.shell('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')  # Android's own "Got it"
     device.run('uninstall', APP, check=False)
     device.run('install', str(args.apk))
-    device.run('logcat', '-c')
+    # The log from here on: clearing it instead is something Android 8 may refuse.
+    began = device.shell('date', "+'%m-%d %H:%M:%S.000'")
     device.start()
     device.run('forward', f'tcp:{PORT}', 'tcp:6053')
     send_pages(PORT)
@@ -117,8 +118,10 @@ def main():
         print(f'charts: {orange} pixels of their lines at {width}x{height}', flush=True)
         alive('the end')
 
-    log = device.run('logcat', '-d')
-    failures += [line for line in log.splitlines() if 'Fatal signal' in line or 'FATAL EXCEPTION' in line]
+    log = device.run('logcat', '-d', '-v', 'threadtime', '-T', began)
+    # Date, time, process: a crash of another app is not ours.
+    failures += [line for line in log.splitlines() if ('Fatal signal' in line or 'FATAL EXCEPTION' in line)
+                 and line.split()[2] == first]
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=True)
         (args.keep / 'logcat.txt').write_text(log)
