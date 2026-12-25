@@ -77,7 +77,7 @@ jobs:
       - name: APK for the emulators
         run: |
           mkdir apk
-          for display in sdl window; do
+          for display in window sdl; do
             .esphome/venv/bin/python tools/android/build.py --plugins none --abis x86_64 --display "$display"
             cp android/app/build/outputs/apk/debug/app-debug.apk "apk/${display}.apk"
           done
@@ -131,8 +131,8 @@ jobs:
           ram-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1280x800
           script: |
-            .esphome/venv/bin/python tests/smoke_android.py sdl.apk --keep smoke/sdl
             .esphome/venv/bin/python tests/smoke_android.py window.apk --keep smoke/window
+            .esphome/venv/bin/python tests/smoke_android.py sdl.apk --keep smoke/sdl
       - uses: actions/upload-artifact@v4
         if: always()
         with:

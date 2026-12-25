@@ -496,9 +496,9 @@ def main():
     parser.add_argument('--lint', action='store_true', help="Android's lint too, which stops on an error in the app's Java")
     parser.add_argument('--version-code', type=int, default=1, help="the app's version code: higher for every release")
     parser.add_argument('--abis', default='arm64-v8a,armeabi-v7a', help='the ABIs to build, separated by commas')
-    parser.add_argument('--display', choices=('sdl', 'window'), default='sdl',
-                        help="how the picture reaches the tablet's screen: through SDL and OpenGL ES, or into the window "
-                             'itself (components/android_display)')
+    parser.add_argument('--display', choices=('window', 'sdl'), default='window',
+                        help="how the picture reaches the tablet's screen: into the window itself "
+                             '(components/android_display), or through SDL and OpenGL ES; --host always takes SDL')
     parser.add_argument('--no-backlight', action='store_true', help='build a board that has no back_light light')
     parser.add_argument('--panel', help="a tablet's own resolution, WIDTHxHEIGHT (with --inch): drawn at it natively")
     parser.add_argument('--inch', type=float, help="the tablet's screen diagonal in inches, for its density")
@@ -525,9 +525,7 @@ def main():
     item = host.variant(args.board)
     plugins = chosen_plugins(args.plugins)
     print(f'plugins: {", ".join(p["id"] for p in plugins) or "none"}')
-    own_window = args.display == 'window'
-    if own_window and args.host:
-        raise SystemExit('--host has no Android window: it draws through SDL')
+    own_window = args.display == 'window' and not args.host
     build = AndroidBuild(item, args.name, args.friendly, backlight=not args.no_backlight, panel=panel, inch=args.inch,
                          plugins=plugins, own_window=own_window)
     src, cflags, cxxflags, libraries = build.generate()
