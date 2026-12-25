@@ -35,12 +35,19 @@ class Device:
     def pid(self):
         return self.shell('pidof', APP, check=False)
 
+    def connect(self):
+        """The app's API on PORT of this machine, through adb."""
+        self.run('wait-for-device')
+        self.run('forward', f'tcp:{PORT}', 'tcp:6053')
+
     def start(self):
         self.shell('am', 'start', '-W', '-n', f'{APP}/.ScreenActivity')
 
     def screenshot(self):
         """(width, height, RGBA bytes) of the screen: `screencap` without a file format."""
         raw = subprocess.run([*self.adb, 'exec-out', 'screencap'], check=True, capture_output=True, timeout=60).stdout
+        if len(raw) < 1024:
+            raise subprocess.CalledProcessError(0, 'screencap', raw)
         width, height = struct.unpack_from('<II', raw)
         return width, height, raw[len(raw) - width * height * 4:]
 
@@ -116,7 +123,7 @@ def main():
     # The log from here on: clearing it instead is something Android 8 may refuse.
     began = device.shell('date', "+'%m-%d %H:%M:%S.000'")
     device.start()
-    device.run('forward', f'tcp:{PORT}', 'tcp:6053')
+    device.connect()
     send_pages(PORT)
     first = device.pid()
     print(f'Android {sdk}: started, process {first or "gone"}', flush=True)
@@ -154,13 +161,22 @@ def main():
             print(f'FAILED: {wrong}', flush=True)
         first = device.pid()
         processes.append(first)
-        # While the pages come: the screen turns its lines grey soon after they stop.
-        feed = threading.Thread(target=lambda: send_quietly(rounds=10), daemon=True)
-        feed.start()
-        orange = 0
-        while orange < CHARTS and feed.is_alive():
-            width, height, pixels = device.screenshot()
-            orange = chart_pixels(pixels)
+        orange = width = height = 0
+        for _ in range(3):
+            # While the pages come: the screen turns its lines grey soon after they stop.
+            feed = threading.Thread(target=lambda: send_quietly(rounds=10), daemon=True)
+            feed.start()
+            try:
+                while orange < CHARTS and feed.is_alive():
+                    width, height, pixels = device.screenshot()
+                    orange = chart_pixels(pixels)
+                break
+            except subprocess.CalledProcessError as lost:
+                # An emulator's adb connection sometimes drops under a picture, and the pages' with it. The app does not
+                # notice; that it still runs is checked below.
+                print(f'  (no picture: {lost})', flush=True)
+                time.sleep(2)
+                device.connect()
         if orange < CHARTS:
             failures.append(f'no charts on the screen ({orange} pixels of their lines, {width}x{height})')
         print(f'charts: {orange} pixels of their lines at {width}x{height}', flush=True)
