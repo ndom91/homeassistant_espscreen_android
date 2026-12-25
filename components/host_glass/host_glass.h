@@ -12,10 +12,19 @@
 #include "esphome/components/display/display.h"
 #include "esphome/components/lvgl/lvgl_esphome.h"
 #include "esphome/core/component.h"
+#include "esphome/core/defines.h"
+#ifdef USE_ANDROID_DISPLAY
+#include "esphome/components/android_display/android_display.h"
+#endif
 
 namespace glass {
+#ifdef USE_ANDROID_DISPLAY
+using Screen = esphome::android_display::AndroidDisplay;  // has the picture, and shows a frame at a time
+#else
+using Screen = esphome::display::Display;
+#endif
 // LVGL and the window, from the setup code ESPHome writes (__init__.py).
-void host_bind(esphome::lvgl::LvglComponent *drawer, esphome::display::Display *screen);
+void host_bind(esphome::lvgl::LvglComponent *drawer, Screen *screen);
 // The frame buffer to the window: the end of each of the veil's passes (glass_core.cpp, written()).
 void host_present();
 }  // namespace glass

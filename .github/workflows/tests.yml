@@ -68,11 +68,16 @@ jobs:
           .esphome/venv/bin/python tools/android/build.py --plugins none --host > host.log 2>&1 || { tail -60 host.log; exit 1; }
           .esphome/venv/bin/python tests/smoke_host.py
       - name: APK for the emulators
-        run: .esphome/venv/bin/python tools/android/build.py --plugins none --abis x86_64
+        run: |
+          mkdir apk
+          for display in sdl window; do
+            .esphome/venv/bin/python tools/android/build.py --plugins none --abis x86_64 --display "$display"
+            cp android/app/build/outputs/apk/debug/app-debug.apk "apk/${display}.apk"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: emulator-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: apk
           retention-days: 7
 
   emulator:
@@ -114,7 +119,9 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1280x800
-          script: .esphome/venv/bin/python tests/smoke_android.py app-debug.apk --keep smoke
+          script: |
+            .esphome/venv/bin/python tests/smoke_android.py sdl.apk --keep smoke/sdl
+            .esphome/venv/bin/python tests/smoke_android.py window.apk --keep smoke/window
       - uses: actions/upload-artifact@v4
         if: always()
         with:

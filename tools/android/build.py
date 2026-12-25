@@ -242,10 +242,11 @@ def rewrite(text, pattern, replacement, what):
 class AndroidBuild(host.Build):
     """The host build of one board, changed into a screen: shown, with Home Assistant's clock, lying down."""
 
-    def __init__(self, item, name, friendly, backlight=True, panel=None, inch=None, plugins=()):
+    def __init__(self, item, name, friendly, backlight=True, panel=None, inch=None, plugins=(), own_window=False):
         super().__init__(item, tree=TREE, work=WORK / 'build')
         self.name, self.friendly, self.backlight, self.plugins = name, friendly, backlight, list(plugins)
         self.panel, self.inch = panel, inch  # a tablet's own glass: (width, height) lying down, its diagonal
+        self.own_window = own_window  # drawn in without OpenGL (components/android_display)
         self.size = None  # the glass it is built for, (width, height) lying down: known once package() ran
 
     def components(self):
@@ -307,6 +308,10 @@ class AndroidBuild(host.Build):
         hw_path = mirror_root / 'host-hw.yaml'
         hw = rewrite(hw_path.read_text(), r'^      width: \d+\n      height: \d+\n',
                      f'      width: {width}\n      height: {height}\n', 'the SDL display size of host-hw.yaml')
+        if self.own_window:
+            for block in ('display', 'touchscreen'):
+                hw = rewrite(hw, rf'^{block}:\n  - platform: sdl\n', f'{block}:\n  - platform: android_display\n',
+                             f'the {block} of host-hw.yaml')
         hw_path.write_text(backlight_to_screen(hw, mirror_root / 'packages', self.backlight))
         sound = f'\n  BOOT_AUDIO: |-{BOOT_AUDIO}'
         lying = ''.join(f'\n  {key}: "{value}"' for key, value in
@@ -491,6 +496,9 @@ def main():
     parser.add_argument('--lint', action='store_true', help="Android's lint too, which stops on an error in the app's Java")
     parser.add_argument('--version-code', type=int, default=1, help="the app's version code: higher for every release")
     parser.add_argument('--abis', default='arm64-v8a,armeabi-v7a', help='the ABIs to build, separated by commas')
+    parser.add_argument('--display', choices=('sdl', 'window'), default='sdl',
+                        help="how the picture reaches the tablet's screen: through SDL and OpenGL ES, or into the window "
+                             'itself (components/android_display)')
     parser.add_argument('--no-backlight', action='store_true', help='build a board that has no back_light light')
     parser.add_argument('--panel', help="a tablet's own resolution, WIDTHxHEIGHT (with --inch): drawn at it natively")
     parser.add_argument('--inch', type=float, help="the tablet's screen diagonal in inches, for its density")
@@ -517,8 +525,11 @@ def main():
     item = host.variant(args.board)
     plugins = chosen_plugins(args.plugins)
     print(f'plugins: {", ".join(p["id"] for p in plugins) or "none"}')
+    own_window = args.display == 'window'
+    if own_window and args.host:
+        raise SystemExit('--host has no Android window: it draws through SDL')
     build = AndroidBuild(item, args.name, args.friendly, backlight=not args.no_backlight, panel=panel, inch=args.inch,
-                         plugins=plugins)
+                         plugins=plugins, own_window=own_window)
     src, cflags, cxxflags, libraries = build.generate()
     cmake = firmware_cmake(src, cflags, cxxflags, libraries)
     size = 'x'.join(map(str, build.size))
@@ -547,7 +558,8 @@ def main():
     subprocess.run([str(REPO / 'android' / 'gradlew'), '-p', str(REPO / 'android'), *tasks, f'-PfirmwareCmake={cmake}',
                     f'-PsdlDir={sdl}', f'-Pabis={args.abis}', f'-PversionCode={args.version_code}',
                     f'-PversionName={version}', f'-PreleaseTag={args.release_tag}',
-                    f'-PupdateRepo={args.update_repo}', f'-Ppanel={size}'], check=True, env=env)
+                    f'-PupdateRepo={args.update_repo}', f'-Ppanel={size}',
+                    f'-PownWindow={str(own_window).lower()}'], check=True, env=env)
     kind = 'release' if args.release else 'debug'
     print(f'apk: {REPO / "android/app/build/outputs/apk" / kind / f"app-{kind}.apk"}')
 

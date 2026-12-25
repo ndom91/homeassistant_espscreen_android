@@ -17,6 +17,8 @@ def keystore = System.getenv('TESSERA_KEYSTORE')
 def releaseTag = project.findProperty('releaseTag') ?: ''
 def updateRepo = project.findProperty('updateRepo') ?: ''
 def panel = project.findProperty('panel') ?: ''
+// Whether the firmware draws in the window itself (build.py --display window); else SDL shows it through OpenGL ES.
+def ownWindow = project.findProperty('ownWindow') == 'true'
 
 android {
     namespace 'dev.tessera.screen'
@@ -32,6 +34,7 @@ android {
         buildConfigField 'String', 'RELEASE_TAG', "\"${releaseTag}\""
         buildConfigField 'String', 'UPDATE_REPO', "\"${updateRepo}\""
         buildConfigField 'String', 'PANEL', "\"${panel}\""
+        buildConfigField 'boolean', 'OWN_WINDOW', "${ownWindow}"
         externalNativeBuild {
             cmake {
                 arguments "-DFIRMWARE_CMAKE=${firmwareCmake}", "-DSDL_DIR=${sdlDir}", '-DANDROID_STL=c++_static'

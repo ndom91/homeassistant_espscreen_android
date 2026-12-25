@@ -12,6 +12,7 @@ and setting it up: [the README](../README.md).
 - `tools/android/plugin_lock.py`, `plugins.lock.json`, `plugins.exclude`: the Tessera plugins built in (below).
 - `components/android_audio/`: the tablet's speaker as an ESPHome speaker, and its media player ("Sound", below).
 - `components/android_update/`: the app's own updates as Home Assistant's Firmware entity ("Updates", below).
+- `components/android_display/`: the tablet's screen without OpenGL, and the finger on it ("Display", below).
 - `components/host_glass/`: Tessera's glass for the SDL display, for its motion layer ("Display", below).
 - `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp`, `crash_report.cpp` and `screen_host.h`;
   `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
@@ -120,6 +121,24 @@ ESPHome's SDL display draws into a texture in software, and SDL puts the whole p
 for which some tablets hand out packed 24-bit buffers: three bytes a pixel where the GPU's driver was set up for four.
 SDL logs what it got at every start: `adb logcat -s SDL/APP` shows `pixel format wanted ..., got ...`, and the two
 should be the same.
+
+`build.py --display window` leaves OpenGL out: `components/android_display` instead of ESPHome's `sdl` display. It keeps
+the picture in RGB565, as LVGL draws it, and copies what changed into the window's own buffer with `ANativeWindow_lock`.
+No graphics driver takes part, so a driver's bug cannot end the app. Releases still use `sdl`, until this has run on
+enough real tablets; CI tests both.
+
+- **What is written follows the buffer Android gives**, its format and its stride, whatever was asked for: 16, 24 and 32
+  bits a pixel. The emulator gives `RGB_565`; the log says what a tablet gives (`window: 1280 x 800, format 4`).
+- **Once per frame.** `host_glass` shows the picture when LVGL flushed a frame's last area. The `sdl` display sends the
+  whole picture for each area. For the same six layouts the app took 0.29 s of CPU time on the emulator, against 0.92 to
+  1.03 s with `sdl`.
+- **The window comes and goes** on Android's own thread (`ScreenSurface.java`), under one lock with the drawing. Without
+  one the picture goes on changing, and a new window gets all of it.
+- **Scaling** is Android's: the buffer has the panel's size, and the view the panel's shape, with black bars beside it.
+- **A finger** comes straight from the view. A tap shorter than the 20 ms between two reads still counts.
+
+Run the **Android** workflow by hand with `display: window` for APKs to try on a tablet. They install over a release and
+keep its settings; a later release then has to be installed by hand, since such a build looks for no updates.
 
 Two changes make the display closer to a P4's glass:
 
@@ -433,6 +452,6 @@ the updated submodule and plugin lock together.
   calls need the ESP32-P4's picture engine.
 - **The screen never switches off.** The firmware's standby dims it to the tablet's lowest brightness. Switching the
   panel off would need a way to switch it on again by touch, which Android does not give an app.
-- **Very short taps can be missed.** ESPHome's SDL touchscreen reads the pointer every 20 ms, and a tap shorter than
-  that may fall between two reads. A finger normally presses longer.
+- **Very short taps can be missed** with the `sdl` display. ESPHome's SDL touchscreen reads the pointer every 20 ms, and
+  a tap shorter than that may fall between two reads. A finger normally presses longer.
 - **High-resolution tablets** (2560 x 1600) scale the board's picture in software on every frame; not measured yet.
