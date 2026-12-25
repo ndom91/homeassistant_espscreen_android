@@ -109,6 +109,10 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
   status bar and sets "stay awake while plugged in". Off stops lock task and undoes the rest.
 - **The battery.** `batteryLevel()` and `batteryCharging()` read Android's sticky battery broadcast.
 
+The firmware lives as long as its activity. Android starts an activity anew for every configuration change its manifest
+entry does not name, and SDL then ends the firmware's thread, which closes the app. So `configChanges` names all of them;
+add the new ones when `compileSdk` goes up.
+
 ### Display
 
 ESPHome's SDL display draws into a texture in software, and SDL puts the whole picture in the window through OpenGL ES.
@@ -326,7 +330,8 @@ has to be uninstalled first.
 `build.py` options: a board key (`jc8012p4a1` by default), `--panel WIDTHxHEIGHT` with `--inch` for a tablet's own
 resolution and diagonal (the board's grid, drawn at the tablet's pixels; the density, `DISPLAY_DPI`, is the diagonal in
 pixels over the one in inches, so everything keeps its size in millimetres), `--name` and `--friendly` for the name before the MAC suffix
-(`tessera-tablet`, "Tablet"), `--release`, `--abis` (`arm64-v8a,armeabi-v7a` by default), `--version-code`,
+(`tessera-tablet`, "Tablet"), `--release`, `--lint` (Android's lint too, as CI does: a call the oldest Android lacks stops
+the build), `--abis` (`arm64-v8a,armeabi-v7a` by default), `--version-code`,
 `--generate-only` (only the C++ and `firmware.cmake`), and `--host`, which builds the same sources for the desktop with
 CMake and SDL2, to check them without a device. The APK is
 `android/app/build/outputs/apk/<debug|release>/app-<debug|release>.apk`. The generated firmware and build
@@ -363,6 +368,11 @@ the work.
   behavior in device-owner mode still needs a check on a physical tablet. A failed or refused install leaves
   the update available, with Android's reason as the summary. `BootReceiver` starts the new app on
   `MY_PACKAGE_REPLACED`, and the `versionCode` (minutes since 1970) keeps every release above the last.
+
+Before Android 8 a tablet may not know the certificate authorities GitHub's certificates end in, and the check fails with
+`Trust anchor for certification path not found`. There the updater accepts the ones in `res/raw/update_roots.pem` beside
+the system's (`ExtraRoots.java`), for its own connections only. When GitHub moves to another authority, add its root to
+that file. `python3 tests/test_roots.py` checks what is accepted and refused, with JDK 17 and OpenSSL.
 
 ## Following Tessera
 

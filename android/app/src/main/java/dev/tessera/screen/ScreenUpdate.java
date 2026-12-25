@@ -20,6 +20,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import javax.net.ssl.HttpsURLConnection;
+
 /**
  * The app's own updates, for the Firmware update entity in Home Assistant (components/android_update). A check reads
  * the latest release of the repository the APK was built from (BuildConfig.UPDATE_REPO) and looks for the APK of this
@@ -63,12 +65,13 @@ final class ScreenUpdate {
         return phase + "\n" + progress + "\n" + current() + "\n" + latest + "\n" + releaseUrl + "\n" + summary;
     }
 
-    static void check() {
+    static void check(Context context) {
         if (busy()) {
             return;
         }
         phase = CHECKING;
-        worker.execute(ScreenUpdate::lookUp);
+        Context app = context.getApplicationContext();
+        worker.execute(() -> lookUp(app));
     }
 
     static void install(Context context) {
@@ -80,7 +83,7 @@ final class ScreenUpdate {
         Context app = context.getApplicationContext();
         worker.execute(() -> {
             if (apkUrl == null) {
-                lookUp();
+                lookUp(app);
                 if (phase != AVAILABLE) {
                     return;
                 }
@@ -94,14 +97,14 @@ final class ScreenUpdate {
         return phase == CHECKING || phase == DOWNLOADING || phase == INSTALLING;
     }
 
-    private static void lookUp() {
+    private static void lookUp(Context context) {
         if (BuildConfig.RELEASE_TAG.isEmpty() || BuildConfig.UPDATE_REPO.isEmpty()) {
             latest = current();
             phase = UP_TO_DATE;
             return;
         }
         try {
-            JSONObject release = new JSONObject(fetch(
+            JSONObject release = new JSONObject(fetch(context,
                     "https://api.github.com/repos/" + BuildConfig.UPDATE_REPO + "/releases/latest"));
             String tag = release.getString("tag_name");
             String asset = "tessera-screen-" + BuildConfig.PANEL + ".apk";
@@ -122,7 +125,7 @@ final class ScreenUpdate {
             } else {
                 phase = tag.equals(BuildConfig.RELEASE_TAG) ? UP_TO_DATE : AVAILABLE;
             }
-        } catch (Exception e) {
+        } catch (Throwable e) {  // an Error too: a call this Android lacks must not end the screen
             fail("cannot check for an update: " + e);
         }
     }
@@ -138,8 +141,8 @@ final class ScreenUpdate {
         int session = -1;
         try {
             session = installer.createSession(params);
-            HttpURLConnection connection = open(apkUrl);
-            long size = connection.getContentLengthLong();
+            HttpURLConnection connection = open(context, apkUrl);
+            long size = connection.getContentLength();  // the long one needs Android 7
             try (PackageInstaller.Session writing = installer.openSession(session)) {
                 try (InputStream in = connection.getInputStream();
                      OutputStream out = writing.openWrite("app.apk", 0, size)) {
@@ -162,7 +165,7 @@ final class ScreenUpdate {
                 writing.commit(PendingIntent.getBroadcast(context, session, status,
                         PendingIntent.FLAG_UPDATE_CURRENT | mutable).getIntentSender());
             }
-        } catch (Exception e) {
+        } catch (Throwable e) {
             if (session >= 0) {
                 installer.abandonSession(session);
             }
@@ -177,8 +180,14 @@ final class ScreenUpdate {
         phase = FAILED;
     }
 
-    private static HttpURLConnection open(String url) throws Exception {
+    private static HttpURLConnection open(Context context, String url) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        // GitHub's chains end in authorities Android has since 7.0 and 7.1.1 (USERTrust ECC, ISRG Root X1).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && connection instanceof HttpsURLConnection) {
+            try (InputStream roots = context.getResources().openRawResource(R.raw.update_roots)) {
+                ((HttpsURLConnection) connection).setSSLSocketFactory(ExtraRoots.socketFactory(roots));
+            }
+        }
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(30000);
         connection.setRequestProperty("Accept", "application/vnd.github+json");
@@ -189,8 +198,8 @@ final class ScreenUpdate {
         return connection;
     }
 
-    private static String fetch(String url) throws Exception {
-        HttpURLConnection connection = open(url);
+    private static String fetch(Context context, String url) throws Exception {
+        HttpURLConnection connection = open(context, url);
         try (InputStream in = connection.getInputStream()) {
             ByteArrayOutputStream text = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];

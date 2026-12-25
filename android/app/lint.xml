@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- SDL's activity and its game controllers, from SDL's release (build.gradle, sourceSets). -->
+    <issue id="all">
+        <ignore regexp="org[/\\]libsdl[/\\]" />
+    </issue>
+</lint>
