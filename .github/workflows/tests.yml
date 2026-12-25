@@ -120,6 +120,10 @@ jobs:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
+          # A tablet with its buttons on the screen. The default has them on its case, and with those Android 8.0's own
+          # System UI crashes when an app shows in front of the lock screen: its message then covers the app.
+          profile: 10.1in WXGA (Tablet)
+          ram-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1280x800
           script: .esphome/venv/bin/python tests/smoke_android.py app-debug.apk --keep smoke
       - uses: actions/upload-artifact@v4
