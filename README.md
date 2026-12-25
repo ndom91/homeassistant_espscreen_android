@@ -7,10 +7,21 @@ for Home Assistant. Choose your tiles and pages in Tessera Screen Manager.
 
 **[Download the APK](https://github.com/ndom91/homeassistant_espscreen_android/releases/latest)** · [Setup](#1-install-tessera-screen) · [Troubleshooting](#troubleshooting)
 
-You'll need an ARM tablet on the same network as Home Assistant. Android 8 and later is tested with every release.
-Android 5 to 7 should work too, but isn't tested. Install and
-start Tessera Screen Manager in Home Assistant if you haven't already.
+You'll need an ARM tablet on the same network as Home Assistant. Install and start Tessera Screen Manager in Home
+Assistant if you haven't already.
 [Install Tessera Screen Manager](https://github.com/MaxGramser/homeassistant_espscreen/blob/main/docs/EASY_SETUP.md#1-install-tessera-screen-manager)
+
+## Which Android versions work
+
+| Android | Support |
+| --- | --- |
+| 8.0 and later | Supported. The app is tested on Android 8.0, 11 and 15 emulators. |
+| 5.0 to 7.1 | Should work, but isn't tested. Problems get fixed when they're reported. |
+
+> [!IMPORTANT]
+> **On Android 5 to 7, install the latest release by hand once** if you have 0.80.0 or older. Those versions may not
+> find or install updates, and on 32-bit tablets with Android 5 they crash when you add a sensor tile. Updates from
+> Home Assistant work after that. Install the APK [over the existing app](#updating) to keep your settings.
 
 ## What you get
 
