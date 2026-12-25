@@ -111,7 +111,13 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
 
 ### Display
 
-ESPHome's SDL display draws into a texture in software. Two changes make it closer to a P4's glass:
+ESPHome's SDL display draws into a texture in software, and SDL puts the whole picture in the window through OpenGL ES.
+`android_main.cpp` asks for a window with alpha (`RGBA_8888`) before ESPHome opens it. SDL's own choice is `RGBX_8888`,
+for which some tablets hand out packed 24-bit buffers: three bytes a pixel where the GPU's driver was set up for four.
+SDL logs what it got at every start: `adb logcat -s SDL/APP` shows `pixel format wanted ..., got ...`, and the two
+should be the same.
+
+Two changes make the display closer to a P4's glass:
 
 - **Byte order.** Without one from the display, ESPHome's LVGL takes big-endian RGB565, and the SDL display copies only
   little-endian RGB565 straight into its texture; everything else it draws a pixel at a time. The Android package sets
@@ -312,6 +318,10 @@ The default build creates a 1280 × 800 debug APK. To build for a 1920 × 1200 t
 With USB debugging enabled, use `adb install -r path/to/app.apk` to install a downloaded or locally built APK
 from a computer. Read the firmware log with `adb logcat -s tessera`. Each tablet gets its own device identity. Clearing the app's data or
 uninstalling it clears that identity and pairing, so remove the old Home Assistant entry and add the tablet again.
+
+A release APK leaves no native backtrace when it crashes: Android writes one only for a debuggable app. Install a debug
+APK, make it crash again and read `adb logcat -b crash -d`. A debug APK has another key than a release, so the release
+has to be uninstalled first.
 
 `build.py` options: a board key (`jc8012p4a1` by default), `--panel WIDTHxHEIGHT` with `--inch` for a tablet's own
 resolution and diagonal (the board's grid, drawn at the tablet's pixels; the density, `DISPLAY_DPI`, is the diagonal in
