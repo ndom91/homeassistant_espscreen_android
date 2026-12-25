@@ -18,8 +18,8 @@ and setting it up: [the README](../README.md).
   screen, in front of the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`.
   The launcher icon is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from
   Android 8.
-- `.github/workflows/android.yml` builds the APKs. Pushes to `main` and pull requests that touch only `README.md`
-  or files under `docs/` skip the build. `upstream.yml` follows Tessera's releases (below).
+- `.github/workflows/android.yml` builds the APKs: every size for a release or a run by hand, 1280x800 alone for a push
+  to `main` or a pull request. Those that touch only `README.md` or files under `docs/` skip the build. `upstream.yml` follows Tessera's releases (below).
 
 `build.py` also works from inside Tessera's own tree (with `tools/android/`, `android/` and `components/` copied in), so the app could
 move into Tessera itself unchanged.
@@ -346,6 +346,21 @@ with the same key. CI reads the keystore from the secret `TESSERA_KEYSTORE_BASE6
 On the Android emulator the API is on the emulator's own network: `adb forward tcp:16053 tcp:6053` brings it to the
 computer's loopback, and Home Assistant on another machine needs a relay from the computer's LAN address to that port.
 The emulator's mDNS does not reach the LAN.
+
+## Tests
+
+`tests.yml` runs these for every change, and `upstream.yml` before it publishes a release. Android 8 and later is
+supported; Android 5 to 7 installs and gets fixes where they are found, but nothing here runs on it.
+
+- **`tests/smoke_android.py app-debug.apk`** starts the app on the connected device or emulator, sends it pages as Screen
+  Manager does (`tests/layouts.py`), and meanwhile changes the font size, the density, dark mode and the language, goes
+  home and back, and turns the screen off and on. The same process has to live through it and show its charts. CI does this
+  on Android 8.0, 11 and 15. It puts the device's settings back and removes the app first, so use an emulator.
+- **`tests/smoke_host.py`** sends the same pages to the desktop build (`--host`) under AddressSanitizer, which stops at
+  the first access past the end of a buffer. The file's head has the commands.
+- **`tests/test_roots.py`**, **`tests/test_crash_report.py`** and **`tests/test_video.py`** each say what they need.
+
+An emulator has no tablet's graphics driver, so none of this finds a bug in one.
 
 ## Crash reports
 

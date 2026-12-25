@@ -1,6 +1,7 @@
 # The Android app: one APK per tablet resolution, built by tools/android/build.py from the Tessera release in tessera/.
 #
-# Pushes and pull requests build APK artifacts when they change files outside the README and docs.
+# Pushes and pull requests build one APK, of 1280x800, when they change files outside the README and docs. A release and a
+# run by hand build every size.
 # upstream.yml can publish from a Tessera release, and maintainers can select "release" in Run workflow.
 #
 # Signing: with the secrets TESSERA_KEYSTORE_BASE64 (a keystore, base64), TESSERA_KEYSTORE_PASSWORD, TESSERA_KEY_ALIAS
@@ -42,15 +43,21 @@ on:
 permissions:
   contents: read
 
+# A newer push ends the older one's run. Anything else (a release, a run by hand) is a group of its own, so never ended.
+concurrency:
+  group: android-${{ contains(fromJSON('["push", "pull_request"]'), github.event_name) && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # The release's tag, before anything is built: each APK carries it and updates itself from the next release
   # (ScreenUpdate.java). One release per firmware; a fix to the app on the same firmware gets the workflow's run number
-  # after it. Empty for a build that is no release.
+  # after it. Empty for a build that is no release. And the APKs to build.
   tag:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       firmware: ${{ steps.tag.outputs.firmware }}
+      apks: ${{ steps.apks.outputs.apks }}
     steps:
       - uses: actions/checkout@v4
         if: inputs.release
@@ -67,6 +74,22 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then tag="${tag}-${GITHUB_RUN_NUMBER}"; fi
           echo "firmware=${firmware}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+      - id: apks
+        env:
+          EVERY_SIZE: ${{ inputs.release || github.event_name == 'workflow_dispatch' }}
+          # 1920 x 1200 natively is a 10.1 inch tablet such as the Galaxy Tab A 10.1: the 10.1 inch board's grid, drawn at
+          # the tablet's resolution and density.
+          APKS: |
+            [
+              {"size": "1920x1200", "board": "jc8012p4a1", "args": "--panel 1920x1200 --inch 10.1"},
+              {"size": "1280x800", "board": "jc8012p4a1"},
+              {"size": "1280x720", "board": "wavesharep47"},
+              {"size": "1024x600", "board": "crowpanel101"},
+              {"size": "800x480", "board": "sunton8048s070"}
+            ]
+        run: |
+          apks=$(jq -c --argjson every "$EVERY_SIZE" 'map(select($every or .size == "1280x800"))' <<< "$APKS")
+          echo "apks=${apks}" >> "$GITHUB_OUTPUT"
 
   apk:
     name: APK ${{ matrix.size }}
@@ -77,20 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # A 1920 x 1200 tablet natively (a 10.1 inch, such as the Galaxy Tab A 10.1): the 10.1 inch board's grid,
-          # drawn at the tablet's resolution and density.
-          - board: jc8012p4a1
-            size: 1920x1200
-            args: --panel 1920x1200 --inch 10.1
-          - board: jc8012p4a1
-            size: 1280x800
-          - board: wavesharep47
-            size: 1280x720
-          - board: crowpanel101
-            size: 1024x600
-          - board: sunton8048s070
-            size: 800x480
+        include: ${{ fromJSON(needs.tag.outputs.apks) }}
     steps:
       - uses: actions/checkout@v4
         with:
