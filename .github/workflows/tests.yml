@@ -25,6 +25,11 @@ on:
 permissions:
   contents: read
 
+# A newer push ends the older one's run. Anything else (a release, a run by hand) is a group of its own, so never ended.
+concurrency:
+  group: tests-${{ contains(fromJSON('["push", "pull_request"]'), github.event_name) && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -58,6 +63,8 @@ jobs:
             "ndk;28.2.13676358" "cmake;3.31.6" "platforms;android-35" "build-tools;35.0.0" > /dev/null
       - name: The updater's certificates
         run: python tests/test_roots.py
+      - name: The length of a text
+        run: python tests/test_strnlen.py
       - name: The crash report
         run: python tests/test_crash_report.py
       - name: Desktop program under AddressSanitizer
