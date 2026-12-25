@@ -13,10 +13,11 @@ and setting it up: [the README](../README.md).
 - `components/android_audio/`: the tablet's speaker as an ESPHome speaker, and its media player ("Sound", below).
 - `components/android_update/`: the app's own updates as Home Assistant's Firmware entity ("Updates", below).
 - `components/host_glass/`: Tessera's glass for the SDL display, for its motion layer ("Display", below).
-- `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp`, `crash_report.cpp` and `screen_host.h`;
-  `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full screen, in front of
-  the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`. The launcher icon
-  is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from Android 8.
+- `android/`: the Gradle project. `app/src/main/cpp/` holds `CMakeLists.txt`, `android_main.cpp`,
+  `crash_report.cpp`, `strnlen.c` and `screen_host.h`; `app/src/main/java/dev/tessera/screen/` holds `ScreenActivity.java` (the screen: kept on, full
+  screen, in front of the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`.
+  The launcher icon is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from
+  Android 8.
 - `.github/workflows/android.yml` builds the APKs. Pushes to `main` and pull requests that touch only `README.md`
   or files under `docs/` skip the build. `upstream.yml` follows Tessera's releases (below).
 
@@ -112,6 +113,11 @@ What the host platform cannot do on a tablet goes to the activity (`ScreenActivi
 The firmware lives as long as its activity. Android starts an activity anew for every configuration change its manifest
 entry does not name, and SDL then ends the firmware's thread, which closes the app. So `configChanges` names all of them;
 add the new ones when `compileSdk` goes up.
+
+`strnlen.c` replaces Android's `strnlen` for the app. Android 5's adds the limit to the text's address. LVGL's limit for
+"all of it" is `0xFFFFFFFF`, which wraps on a 32-bit tablet, and the answer is then a length of 4 GB. LVGL copies every
+text a card draws itself (`draw_text.h`: the meter, the calendar, the weather chart), so one such card ended the app.
+Android 6 no longer does this.
 
 ### Display
 
