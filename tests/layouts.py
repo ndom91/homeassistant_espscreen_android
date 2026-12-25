@@ -13,7 +13,7 @@ import send_layout  # noqa: E402
 from aioesphomeapi import APIClient  # noqa: E402
 
 SENSORS = [{}, {'display': 'graph'}, {'size': 'wide'}, {'display': 'graph', 'size': 'wide'}, {'size': 'tall'},
-           {'icon': 'thermometer'}, {'display': 'graph', 'icon': 'thermometer'}]
+           {'display': 'meter'}, {'display': 'graph', 'icon': 'thermometer'}]
 
 
 def sensor_layout():

@@ -18,8 +18,8 @@ and setting it up: [the README](../README.md).
   screen, in front of the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`.
   The launcher icon is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from
   Android 8.
-- `.github/workflows/android.yml` builds the APKs. Pushes to `main` and pull requests that touch only `README.md`
-  or files under `docs/` skip the build. `upstream.yml` follows Tessera's releases (below).
+- `.github/workflows/android.yml` builds the APKs: every size for a release or a run by hand, 1280x800 alone for a push
+  to `main` or a pull request. Those that touch only `README.md` or files under `docs/` skip the build. `upstream.yml` follows Tessera's releases (below).
 
 `build.py` also works from inside Tessera's own tree (with `tools/android/`, `android/` and `components/` copied in), so the app could
 move into Tessera itself unchanged.
