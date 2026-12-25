@@ -82,6 +82,13 @@ Open **Tessera** in the Home Assistant sidebar and select the tablet under **Scr
 the **Library**, place it on the page, then click **Save & send**. The tablet should show your layout
 within a few seconds.
 
+## Language
+
+The tablet shows its texts in Android's own language if Tessera has it, otherwise in English. To use another
+one, choose it under **Language** on the tablet's ESPHome device in Home Assistant. The app restarts to
+change it. **Settings → Language & region** in Tessera sets the time and number formats, but not the
+tablet's language.
+
 ## Using it as a wall screen
 
 Tessera Screen stays on while it's open. To set brightness, standby or night mode, press and hold the

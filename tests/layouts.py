@@ -1,9 +1,10 @@
-"""Pages of sensors, charts and controls for a running screen, sent as Tessera Screen Manager sends them. No Home
-Assistant: the states are made up. Uses tessera/diagnostics/send_layout.py for the messages; run with the build's Python
-(it has aioesphomeapi).
+"""What Home Assistant and Tessera Screen Manager do with a running screen: pages of sensors, charts and controls sent as
+Screen Manager sends them, and the language read and chosen on the tablet's device page. No Home Assistant: the states
+are made up. Uses tessera/diagnostics/send_layout.py for the messages; run with the build's Python (it has aioesphomeapi).
 """
 import asyncio
 import functools
+import json
 from pathlib import Path
 import sys
 
@@ -75,6 +76,45 @@ def send_pages(port, rounds=3, pause=1.0, patience=60):
         asyncio.run(asyncio.wait_for(send(port, rounds, pause, patience), 120 + patience))
     finally:
         send_layout.demo_layout, send_layout.demo_states = demo
+
+
+def tessera_languages():
+    """{its own name: code} of every language of the Tessera release in tessera/."""
+    return {json.loads(path.read_text(encoding='utf-8'))['_meta']['name']: path.stem
+            for path in (TESSERA / 'screen_manager' / 'translations').glob('*.json')}
+
+
+async def ask_language(port, choose, patience):
+    client = await connect(port, patience)
+    try:
+        entities, _ = await client.list_entities_services()
+        select = next(e for e in entities if type(e).__name__ == 'SelectInfo' and e.name == 'Language')
+        spoken = next(e for e in entities if type(e).__name__ == 'TextSensorInfo' and e.name == 'Screen language')
+        if choose is not None:
+            client.select_command(select.key, choose)
+            await asyncio.sleep(1)  # on its way before the connection closes
+            return None
+        states = {}
+        told = asyncio.Event()
+
+        def state(new):
+            if new.key in (select.key, spoken.key) and not new.missing_state:
+                states[new.key] = new.state
+                if len(states) == 2:
+                    told.set()
+
+        client.subscribe_states(state)
+        await told.wait()
+        return {'options': select.options, 'chosen': states[select.key], 'spoken': states[spoken.key]}
+    finally:
+        await client.disconnect()
+
+
+def language(port, choose=None, patience=60):
+    """What the tablet's device page says: the Language select's `options` and the one `chosen`, and the code of the
+    language `spoken`. Or, with `choose`, that option chosen."""
+    # The Screen language sensor speaks once a minute.
+    return asyncio.run(asyncio.wait_for(ask_language(port, choose, patience), 90 + patience))
 
 
 if __name__ == '__main__':

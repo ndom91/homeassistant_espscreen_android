@@ -66,6 +66,11 @@ void update_install();
 std::string update_status();
 // The app's last native crash in one line, "None" without one (crash_report.cpp).
 std::string last_crash();
+// The Language select: the code chosen, "" while the app follows the tablet's language. And whether the app should
+// start again to speak another one; true once per change.
+std::string language();
+void set_language(const std::string &code);
+bool take_language_change();
 #else
 inline void announce(const std::string &, const std::string &, uint16_t, const std::vector<std::string> &) {}
 inline void backlight(float) {}
@@ -84,8 +89,16 @@ inline int media_state() { return MEDIA_IDLE; }
 inline void update_check() {}
 inline void update_install() {}
 inline std::string last_crash() { return "None"; }
+inline std::string language() { return {}; }
+inline void set_language(const std::string &) {}
+inline bool take_language_change() { return false; }
 inline std::string update_status() { return "2\n-1\ndev\ndev\n\n"; }
 #endif
+
+// Whether a text in language `code` is one for a screen that speaks `language`: the same, or its base ("pt" for "pt-BR").
+inline bool speaks(const std::string &language, const std::string &code) {
+  return language == code || language.compare(0, code.size() + 1, code + "-") == 0;
+}
 
 // The address this machine reaches its network from: a UDP socket connected towards an address of the documentation
 // range (RFC 5737) takes the default route's source address, and sends nothing. Empty without a network.

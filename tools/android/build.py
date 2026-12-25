@@ -43,6 +43,7 @@ Run it with the Python that has ESPHome (the version of Tessera's screen_manager
 under .esphome/android/ of this checkout.
 """
 import argparse
+import json
 import math
 import os
 import re
@@ -68,8 +69,9 @@ SDL_VERSION = '2.32.10'
 # include of src/, which CMakeLists.txt adds itself.
 MACHINE_FLAG = re.compile(r'^-(I|L|l|Wl,|framework$)')
 # ESPHome's mDNS component keeps the services it compiled only when asked (mdns.enable_mdns_storage()); the app reads
-# them to announce them through Android.
-EXTRA_FLAGS = ['-DUSE_MDNS_STORE_SERVICES']
+# them to announce them through Android. And Tessera's texts in every language, one chosen as the program starts
+# (screen_text.h), as in its browser preview.
+EXTRA_FLAGS = ['-DUSE_MDNS_STORE_SERVICES', '-DSCREEN_TEXT_LANGUAGES']
 # The node name and the seven characters of the MAC suffix within ESPHome's 31.
 NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,23}')
 
@@ -91,6 +93,18 @@ BOOT_AUDIO = r'''
     runtime_tiles::doorbell_audio(id(ts_speaker));
     kept_sound::bind_speaker(id(ts_speaker));'''
 
+# How a plugin's texts go into the build, in place of Tessera's loop over the one language of a screen's build
+# (register_plugin): every language the plugin has, a variant (pt-BR) before its base, English for the rest.
+PLUGIN_TEXTS = '''    codes = sorted((path.stem for path in (folder / "translations").glob("*.json") if path.stem != "en"),
+                   key=lambda code: (-len(code), code))
+    spoken = [(code, plugin_texts(folder, code)) for code in codes]
+    english = plugin_texts(folder, "en")
+    for key in sorted(set(english).union(*(texts for _, texts in spoken))):
+        said = "".join(f'screen_host::speaks(screen_text::LANGUAGE, "{code}") ? {screen_text_gen.cpp_string(texts[key])} : '
+                       for code, texts in spoken if key in texts)
+        cg.add(var.set_text(key, cg.RawExpression(said + screen_text_gen.cpp_string(english.get(key, "")))))
+'''
+
 # What a tablet has that an ESP32 screen's board file would bring (ScreenActivity.java does the Android side):
 # - every minute, ESPHome's mDNS services (with their TXT records: mac, version, api_encryption_supported, ...) go to
 #   Android's NsdManager, which announces them as the screen's own mDNS would; the app announces again only on a
@@ -98,6 +112,7 @@ BOOT_AUDIO = r'''
 # - a local-only switch in Extras for the front camera. The video password follows ESPHome pairing changes;
 # - the Kiosk lock switch, which locks the tablet to the app (off by default: without device owner Android asks before
 #   it pins an app, and a question at every start is no kiosk);
+# - the Language select (language_select): the tablet's language, or one chosen here. The app starts again to change it;
 # - the battery, in the device classes the firmware looks for (tessera/docs/BATTERY.md), so the top bar can show it.
 #   The level's update publishes the charging state too: a template binary sensor's lambda would run on every loop;
 # - the tablet's speaker as the firmware's (ts_speaker, components/android_audio), with a Volume and the bindings a
@@ -132,6 +147,8 @@ interval:
           screen_host::refresh_video_key();
           // Android can deny permission after the tap that turned the switch on.
           if (screen_host::take_camera_change()) settings_screen::refresh();
+          if (!id(app_language).has_state()) id(app_language).update();
+          if (screen_host::take_language_change()) App.safe_reboot();
   - interval: 60s
     startup_delay: 5s
     then:
@@ -231,6 +248,42 @@ binary_sensor:
 '''
 
 
+def languages(tree):
+    """[(code, its own name)] of every language Tessera has a file for."""
+    names = {path.stem: json.loads(path.read_text(encoding='utf-8'))['_meta']['name']
+             for path in (tree / 'screen_manager' / 'translations').glob('*.json')}
+    return sorted(names.items(), key=lambda item: item[1])
+
+
+def language_select(tree):
+    """The Language select of the tablet in Home Assistant; the activity keeps the choice (ScreenActivity.setLanguage)."""
+    found = [('', 'Automatic'), *languages(tree)]
+    codes = ', '.join(f'"{code}"' for code, _ in found)
+    return f'''
+select:
+  - platform: template
+    id: app_language
+    name: "Language"
+    icon: mdi:translate
+    entity_category: config
+    options: {json.dumps([name for _, name in found], ensure_ascii=False)}
+    update_interval: never
+    lambda: |-
+      const std::string chosen = screen_host::language();
+      size_t option = 0;
+      for (const char *code : {{{codes}}}) {{
+        if (chosen == code) return std::string(id(app_language).option_at(option));
+        ++option;
+      }}
+      return std::string(id(app_language).option_at(0));
+    set_action:
+      - lambda: |-
+          static const char *const CODES[] = {{{codes}}};
+          screen_host::set_language(CODES[id(app_language).index_of(x.c_str(), x.size()).value_or(0)]);
+          id(app_language).update();
+'''
+
+
 def rewrite(text, pattern, replacement, what):
     """`text` with the one match of `pattern` replaced; a Tessera release that changed the shape stops the build."""
     text, n = re.subn(pattern, replacement, text, count=1, flags=re.M)
@@ -265,6 +318,13 @@ class AndroidBuild(host.Build):
                             r'^(static void written\(uint16_t \*from, size_t bytes\) \{\n#if defined\(GLASS_DSI\)\n[^\n]*\n)#else\n',
                             r'\1#elif defined(GLASS_HOST)\n  (void) from;\n  (void) bytes;\n  void host_present();\n  host_present();\n#else\n',
                             "glass_core.cpp's write-back after a veil")
+        # A screen's build carries one language; one app is for every home, so it carries them all.
+        self.mirror_rewrite('__init__.py', r'^    language, code = screen_text_gen\.definitions\(wanted\)$',
+                            '    language, code = wanted, screen_text_gen.host_definitions()', "the screen's texts in one language")
+        self.mirror_rewrite('__init__.py',
+                            r'^    language = [^\n]*CONF_LANGUAGE, "en"\)\n    for key, text in sorted\(plugin_texts\(folder, language\)'
+                            r'\.items\(\)\):\n        cg\.add\(var\.set_text\(key, text\)\)\n',
+                            lambda _: PLUGIN_TEXTS, "a plugin's texts in one language")
 
     def mirror_rewrite(self, name, pattern, replacement, what):
         """One rewrite of a file of the mirror's smart_display; the mirror's files are links into Tessera's tree."""
@@ -317,6 +377,11 @@ class AndroidBuild(host.Build):
         lying = ''.join(f'\n  {key}: "{value}"' for key, value in
                         [('PANEL_W', width), ('PANEL_H', height), ('ROTATION_LANDSCAPE', 0), ('LVGL_ROTATION', 0)]
                         + density + [(key, 'false') for key in transform])
+        # The letters of every script a language is written in, which a screen's build takes for its own language alone.
+        letters = re.findall(r'(?m)^  (SCRIPT_GLYPHS_\w+): ', core)
+        if not letters:
+            host.shape_error('the letters of other scripts (SCRIPT_GLYPHS_...) in packages/core.yaml')
+        lying += f'\n  SCRIPT_GLYPHS: "{"".join(f"${{{name}}}" for name in letters)}"'
         rel = f'host/{self.variant.key}'
         plugin_packages, plugin_components = plugins_yaml(self.plugins)
         return f'''# Android build of {self.variant.key} (tools/android/build.py): core and board chain, hardware swapped for SDL.
@@ -350,7 +415,7 @@ api:
   # An ESP32 restarts when no client has come for 15 minutes; the host platform's restart ends the process, which
   # closes the app. A tablet waits for Home Assistant instead.
   reboot_timeout: 0s
-{TABLET}'''
+{TABLET}{language_select(self.tree)}'''
 
     def config(self):
         (self.work / f'{self.name}-package.yaml').write_text(self.package())

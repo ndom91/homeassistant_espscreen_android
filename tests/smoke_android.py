@@ -2,8 +2,8 @@
 
     .esphome/venv/bin/python tests/smoke_android.py app-debug.apk [--serial emulator-5554]
 
-Passes when the same process lives through all of it and the charts are on the screen. Changes display settings of the
-device and puts them back; meant for an emulator.
+Passes when the same process lives through all of it, another language starts the app again in that language, and the
+charts are on the screen. Changes display settings of the device and puts them back; meant for an emulator.
 """
 import argparse
 import struct
@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from layouts import send_pages  # noqa: E402
+from layouts import language, send_pages, tessera_languages  # noqa: E402
 
 APP = 'dev.tessera.screen'
 PORT = 16053
@@ -35,12 +35,21 @@ class Device:
     def pid(self):
         return self.shell('pidof', APP, check=False)
 
+    def connect(self):
+        """The app's API on PORT of this machine, through adb."""
+        self.run('wait-for-device')
+        self.run('forward', f'tcp:{PORT}', 'tcp:6053')
+
     def start(self):
-        self.shell('am', 'start', '-W', '-n', f'{APP}/.ScreenActivity')
+        # Without am's -W: Android 8 waits for ever for an app that comes to the front of a screen that is off.
+        self.shell('input', 'keyevent', 'KEYCODE_WAKEUP')
+        self.shell('am', 'start', '-n', f'{APP}/.ScreenActivity')
 
     def screenshot(self):
         """(width, height, RGBA bytes) of the screen: `screencap` without a file format."""
         raw = subprocess.run([*self.adb, 'exec-out', 'screencap'], check=True, capture_output=True, timeout=60).stdout
+        if len(raw) < 1024:
+            raise subprocess.CalledProcessError(0, 'screencap', raw)
         width, height = struct.unpack_from('<II', raw)
         return width, height, raw[len(raw) - width * height * 4:]
 
@@ -57,11 +66,47 @@ def day(device, sdk):
     yield 'density', [['wm', 'density', '200']], [['wm', 'density', 'reset']]
     if sdk >= 29:
         yield 'dark mode', [['cmd', 'uimode', 'night', 'yes']], [['cmd', 'uimode', 'night', 'no']]
-    if sdk >= 33:
-        yield 'language', [['cmd', 'locale', 'set-app-locales', APP, '--locales', 'de-DE']], \
-            [['cmd', 'locale', 'set-app-locales', APP, '--locales', '']]
     yield 'home and back', [['input', 'keyevent', 'KEYCODE_HOME']], [['am', 'start', '-n', f'{APP}/.ScreenActivity']]
     yield 'screen off and on', [['input', 'keyevent', 'KEYCODE_SLEEP']], [['input', 'keyevent', 'KEYCODE_WAKEUP']]
+
+
+def languages(device, sdk):
+    """The app in other languages, each a new start of it; what went wrong, or None. Ends as it began."""
+    def after(what, change, chosen, spoken):
+        before = device.pid()
+        change()
+        deadline = time.monotonic() + 40
+        while device.pid() in ('', before):
+            if time.monotonic() > deadline:
+                raise AssertionError(f'{what}: the app did not start again')
+            time.sleep(.5)
+        now = language(PORT)
+        if (now['chosen'], now['spoken']) != (chosen, spoken):
+            raise AssertionError(f'{what}: {now["chosen"]}, speaking {now["spoken"]}, instead of {chosen}, {spoken}')
+        print(f'ok: {what}', flush=True)
+
+    def choose(name):
+        return lambda: language(PORT, choose=name)
+
+    def restart():
+        device.shell('am', 'force-stop', APP)
+        device.start()
+
+    def locales(tags):
+        return lambda: device.shell('cmd', 'locale', 'set-app-locales', APP, '--locales', tags)
+
+    try:
+        known, first = tessera_languages(), language(PORT)
+        if set(first['options']) != {'Automatic', *known} or first['chosen'] != 'Automatic':
+            raise AssertionError(f'languages: {first}, and Tessera has {sorted(known)}')
+        after('Italiano chosen', choose('Italiano'), 'Italiano', 'it')
+        after('Italiano kept', restart, 'Italiano', 'it')
+        after('Automatic again', choose('Automatic'), 'Automatic', first['spoken'])
+        if sdk >= 33:
+            after("the tablet's own language", locales('de-DE'), 'Automatic', 'de')
+            after("the tablet's old language", locales("''"), 'Automatic', first['spoken'])
+    except Exception as wrong:  # an app that is gone answers with one of several; the log says why
+        return f'{type(wrong).__name__}: {wrong}'
 
 
 def main():
@@ -80,7 +125,7 @@ def main():
     # The log from here on: clearing it instead is something Android 8 may refuse.
     began = device.shell('date', "+'%m-%d %H:%M:%S.000'")
     device.start()
-    device.run('forward', f'tcp:{PORT}', 'tcp:6053')
+    device.connect()
     send_pages(PORT)
     first = device.pid()
     print(f'Android {sdk}: started, process {first or "gone"}', flush=True)
@@ -109,15 +154,31 @@ def main():
         feed.join(60)
         alive(what)
 
+    processes = [first]
     if device.pid() == first:
         device.start()
-        # While the pages come: the screen turns its lines grey soon after they stop.
-        feed = threading.Thread(target=lambda: send_quietly(rounds=10), daemon=True)
-        feed.start()
-        orange = 0
-        while orange < CHARTS and feed.is_alive():
-            width, height, pixels = device.screenshot()
-            orange = chart_pixels(pixels)
+        wrong = languages(device, sdk)
+        if wrong:
+            failures.append(wrong)
+            print(f'FAILED: {wrong}', flush=True)
+        first = device.pid()
+        processes.append(first)
+        orange = width = height = 0
+        for _ in range(3):
+            # While the pages come: the screen turns its lines grey soon after they stop.
+            feed = threading.Thread(target=lambda: send_quietly(rounds=10), daemon=True)
+            feed.start()
+            try:
+                while orange < CHARTS and feed.is_alive():
+                    width, height, pixels = device.screenshot()
+                    orange = chart_pixels(pixels)
+                break
+            except subprocess.CalledProcessError as lost:
+                # An emulator's adb connection sometimes drops under a picture, and the pages' with it. The app does not
+                # notice; that it still runs is checked below.
+                print(f'  (no picture: {lost})', flush=True)
+                time.sleep(2)
+                device.connect()
         if orange < CHARTS:
             failures.append(f'no charts on the screen ({orange} pixels of their lines, {width}x{height})')
         print(f'charts: {orange} pixels of their lines at {width}x{height}', flush=True)
@@ -126,7 +187,7 @@ def main():
     log = device.run('logcat', '-d', '-v', 'threadtime', '-T', began)
     # Date, time, process: a crash of another app is not ours.
     failures += [line for line in log.splitlines() if ('Fatal signal' in line or 'FATAL EXCEPTION' in line)
-                 and line.split()[2] == first]
+                 and line.split()[2] in processes]
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=True)
         (args.keep / 'logcat.txt').write_text(log)
