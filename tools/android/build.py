@@ -319,10 +319,12 @@ class AndroidBuild(host.Build):
                             r'\1#elif defined(GLASS_HOST)\n  (void) from;\n  (void) bytes;\n  void host_present();\n  host_present();\n#else\n',
                             "glass_core.cpp's write-back after a veil")
         # A screen's build carries one language; one app is for every home, so it carries them all.
-        self.mirror_rewrite('__init__.py', r'^    language, code = screen_text_gen\.definitions\(wanted\)$',
-                            '    language, code = wanted, screen_text_gen.host_definitions()', "the screen's texts in one language")
+        self.mirror_rewrite('__init__.py', r'^([ ]+)language, code = screen_text_gen\.definitions\(wanted\)$',
+                            lambda m: f'{m[1]}language, code = wanted, screen_text_gen.host_definitions()',
+                            "the screen's texts in one language")
         self.mirror_rewrite('__init__.py',
-                            r'^    language = [^\n]*CONF_LANGUAGE, "en"\)\n    for key, text in sorted\(plugin_texts\(folder, language\)'
+                            r'^(?:    language = [^\n]*CONF_LANGUAGE, "en"\)\n)?'
+                            r'    for key, text in sorted\(plugin_texts\(folder, (?:language|own\.get\(CONF_LANGUAGE, "en"\))\)'
                             r'\.items\(\)\):\n        cg\.add\(var\.set_text\(key, text\)\)\n',
                             lambda _: PLUGIN_TEXTS, "a plugin's texts in one language")
 
@@ -349,8 +351,9 @@ class AndroidBuild(host.Build):
                        'the fixed IP address sensor of the host core')
         # The add-on calls a screen's actions by the node name this sensor reports (esphome.<node>_screen_message). The
         # name of the build lacks the MAC suffix ESPHome adds while the program runs, so the sensor reports that one.
-        core = rewrite(core, r'^(    name: "Device name"\n    entity_category: diagnostic\n)    lambda: \'return \{"\$\{DEVICE_NAME\}"\};\'\n',
-                       r"\1    lambda: 'return {App.get_name()};'\n", 'the Device name sensor of the host core')
+        core = rewrite(core, r'^(    name: "Device name"\n    entity_category: diagnostic\n)'
+                              r'    lambda: \'return (?:\{"\$\{DEVICE_NAME\}"\}|\{App\.get_name\(\)(?:\.str\(\))?\});\'\n',
+                       r"\1    lambda: 'return {App.get_name().str()};'\n", 'the Device name sensor of the host core')
         core_path.write_text(core)
         # SDL reports the window's own coordinates: whatever the board's touch panel needs turned or mirrored, here
         # nothing is (the transform core gives the touchscreen, by the substitutions it names).
