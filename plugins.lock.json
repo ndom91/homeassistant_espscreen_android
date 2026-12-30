@@ -1,7 +1,7 @@
 {
   "source": "https://github.com/MaxGramser/tessera-plugins",
-  "commit": "8ab0824121c7ccbdb84511762c1f3d14bd92722f",
-  "plugin_api": "0.35",
+  "commit": "c04d994f2f6da6e8a2f21dac549c48e3df7be177",
+  "plugin_api": "0.38",
   "plugins": [
     {
       "id": "air_quality",
@@ -37,6 +37,15 @@
       "repo": "https://github.com/heronimonimo/tessera-buienradar",
       "path": ".",
       "sha": "3c73767dc177c8ed4dbc5126b7a1f2111da0bc7c",
+      "label": "community"
+    },
+    {
+      "id": "charades",
+      "version": "0.5.1",
+      "api": "0.31",
+      "repo": "https://github.com/bwente/tessera-charades",
+      "path": ".",
+      "sha": "c0ca5d4e266fbde97d76b53f5975270ad9910174",
       "label": "community"
     },
     {
@@ -166,12 +175,30 @@
       "label": "community"
     },
     {
+      "id": "ma_controller",
+      "version": "0.1.1",
+      "api": "0.31",
+      "repo": "https://github.com/bwente/tessera-ma-controller",
+      "path": ".",
+      "sha": "9ad61bd693efcc5aa820f24b86eee1526b3d02db",
+      "label": "community"
+    },
+    {
       "id": "new_music",
       "version": "0.2.0",
       "api": "0.17",
       "repo": "https://github.com/maxgramser/tessera-plugins",
       "path": "plugins/new_music",
       "sha": "ae25258d1a8d96ae9d6a521ee313179532a7ea08",
+      "label": "tessera"
+    },
+    {
+      "id": "nos_news",
+      "version": "0.1.0",
+      "api": "0.36",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/nos_news",
+      "sha": "d1e6bcf6f559068cdd5a7ffc553f887e3d8f9f57",
       "label": "tessera"
     },
     {
@@ -230,11 +257,11 @@
     },
     {
       "id": "plane_radar",
-      "version": "0.4.0",
-      "api": "0.28",
+      "version": "0.5.1",
+      "api": "0.38",
       "repo": "https://github.com/maxgramser/tessera-plugins",
       "path": "plugins/plane_radar",
-      "sha": "009ebb98f0a189ed2569d796a0bdefbc1447ed2e",
+      "sha": "e94c628c92f70724d95a84f28041670f7d4e4770",
       "label": "tessera"
     },
     {
@@ -311,11 +338,11 @@
     },
     {
       "id": "status_tile",
-      "version": "1.3.0",
-      "api": "0.26",
+      "version": "1.3.1",
+      "api": "0.31",
       "repo": "https://github.com/hflocki/tessera-status",
       "path": ".",
-      "sha": "0929ce1b44c5da8f8530ab5e4d4b5f83f30e255a",
+      "sha": "5c48743721f49180cb7c216647af979e415a8b03",
       "label": "community"
     },
     {
