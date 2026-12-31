@@ -1,15 +1,24 @@
 {
   "source": "https://github.com/MaxGramser/tessera-plugins",
-  "commit": "8ab0824121c7ccbdb84511762c1f3d14bd92722f",
-  "plugin_api": "0.35",
+  "commit": "a146e1b7237757d85fed41c82c774b3782eb73f2",
+  "plugin_api": "0.40",
   "plugins": [
     {
-      "id": "air_quality",
+      "id": "action_pane",
       "version": "0.3.0",
+      "api": "0.31",
+      "repo": "https://github.com/ukuederli/tessera-plugin-action-pane",
+      "path": ".",
+      "sha": "54f67ce5e251153bb96113fb9afd7162ded7528d",
+      "label": "community"
+    },
+    {
+      "id": "air_quality",
+      "version": "0.3.1",
       "api": "0.26",
       "repo": "https://github.com/maxgramser/tessera-plugins",
       "path": "plugins/air_quality",
-      "sha": "b14fe9dc0727cd9d7216ced27844bbcf439b0559",
+      "sha": "ebfa8e1c7143120e5fe17f3af4ddaf899eae7fa3",
       "label": "tessera"
     },
     {
@@ -20,6 +29,15 @@
       "path": ".",
       "sha": "fe551287bcd6f8c248d636f1315023487b7c50f4",
       "label": "community"
+    },
+    {
+      "id": "bambu_lab",
+      "version": "0.1.0",
+      "api": "0.40",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/bambu_lab",
+      "sha": "15857f745a41ab1d977cdc88282f1c05a419d376",
+      "label": "tessera"
     },
     {
       "id": "birthdays",
@@ -37,6 +55,15 @@
       "repo": "https://github.com/heronimonimo/tessera-buienradar",
       "path": ".",
       "sha": "3c73767dc177c8ed4dbc5126b7a1f2111da0bc7c",
+      "label": "community"
+    },
+    {
+      "id": "charades",
+      "version": "0.5.1",
+      "api": "0.31",
+      "repo": "https://github.com/bwente/tessera-charades",
+      "path": ".",
+      "sha": "c0ca5d4e266fbde97d76b53f5975270ad9910174",
       "label": "community"
     },
     {
@@ -91,6 +118,15 @@
       "repo": "https://github.com/stofle/tessera-plugin-custom-card",
       "path": ".",
       "sha": "e04d8e59249e7b8d1642cbba5a35af7e8633c011",
+      "label": "community"
+    },
+    {
+      "id": "datetime_input",
+      "version": "0.2.5",
+      "api": "0.30",
+      "repo": "https://github.com/joshburkard/tessera-plugin-datetime-input",
+      "path": ".",
+      "sha": "8b0228f8271cacd23619d67923574f3cf46b81a0",
       "label": "community"
     },
     {
@@ -166,12 +202,30 @@
       "label": "community"
     },
     {
+      "id": "ma_controller",
+      "version": "0.1.1",
+      "api": "0.31",
+      "repo": "https://github.com/bwente/tessera-ma-controller",
+      "path": ".",
+      "sha": "9ad61bd693efcc5aa820f24b86eee1526b3d02db",
+      "label": "community"
+    },
+    {
       "id": "new_music",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "api": "0.17",
       "repo": "https://github.com/maxgramser/tessera-plugins",
       "path": "plugins/new_music",
-      "sha": "ae25258d1a8d96ae9d6a521ee313179532a7ea08",
+      "sha": "7f4cccfa01f316900fbd8b67865373a8b38b0088",
+      "label": "tessera"
+    },
+    {
+      "id": "nos_news",
+      "version": "0.1.0",
+      "api": "0.36",
+      "repo": "https://github.com/maxgramser/tessera-plugins",
+      "path": "plugins/nos_news",
+      "sha": "e340c9e43ac2cb0694cac722b644f7efa035777f",
       "label": "tessera"
     },
     {
@@ -230,11 +284,11 @@
     },
     {
       "id": "plane_radar",
-      "version": "0.4.0",
-      "api": "0.28",
+      "version": "0.5.2",
+      "api": "0.38",
       "repo": "https://github.com/maxgramser/tessera-plugins",
       "path": "plugins/plane_radar",
-      "sha": "009ebb98f0a189ed2569d796a0bdefbc1447ed2e",
+      "sha": "ebfa8e1c7143120e5fe17f3af4ddaf899eae7fa3",
       "label": "tessera"
     },
     {
@@ -284,11 +338,11 @@
     },
     {
       "id": "samsung_washer",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "api": "0.31",
       "repo": "https://github.com/maxgramser/tessera-plugins",
       "path": "plugins/samsung_washer",
-      "sha": "ee71f05371ca547f9ce7bc1efd8792baf73f5d85",
+      "sha": "ebfa8e1c7143120e5fe17f3af4ddaf899eae7fa3",
       "label": "tessera"
     },
     {
@@ -311,11 +365,20 @@
     },
     {
       "id": "status_tile",
-      "version": "1.3.0",
-      "api": "0.26",
+      "version": "1.3.1",
+      "api": "0.31",
       "repo": "https://github.com/hflocki/tessera-status",
       "path": ".",
-      "sha": "0929ce1b44c5da8f8530ab5e4d4b5f83f30e255a",
+      "sha": "5c48743721f49180cb7c216647af979e415a8b03",
+      "label": "community"
+    },
+    {
+      "id": "str_presets",
+      "version": "0.4.1",
+      "api": "0.31",
+      "repo": "https://github.com/andyrichter/tessera-str-presets",
+      "path": ".",
+      "sha": "9b81b9679991a7d143a586b8c5a9d5df257c2d7d",
       "label": "community"
     },
     {
@@ -382,6 +445,15 @@
       "label": "community"
     },
     {
+      "id": "upcoming_events",
+      "version": "1.3.1",
+      "api": "0.27",
+      "repo": "https://github.com/mcpierre93/tessera-plugin-upcoming-events",
+      "path": ".",
+      "sha": "8f6e3ceb3de4722177be5e1e4fe0ea8848b5a7c0",
+      "label": "community"
+    },
+    {
       "id": "utility_stats",
       "version": "0.2.1",
       "api": "0.15",
@@ -400,6 +472,15 @@
       "label": "tessera"
     },
     {
+      "id": "wordclock",
+      "version": "0.1.1",
+      "api": "0.29",
+      "repo": "https://github.com/dduke360/wordclock",
+      "path": ".",
+      "sha": "34902472e481cd5472fe057cab12812e888ee3a7",
+      "label": "community"
+    },
+    {
       "id": "world_clock",
       "version": "0.4.0",
       "api": "0.4",
@@ -411,9 +492,11 @@
   ],
   "left_out": {
     "bt_proxy": "needs hardware the app does not have: bluetooth",
+    "claude_sessions": "needs a value when it is built: sessions",
     "energy_flow_plus": "needs a value when it is built: ef_solar, ef_inverter, ef_grid, ef_battery, ef_soc, ef_home, ef_wallbox, ef_storage2",
     "guition_relays": "made for certain boards",
     "pollen": "needs a value when it is built: erle, hasel, esche, birke, graeser, roggen, beifuss, ambrosia",
+    "recover_screensaver": "made for certain boards",
     "screen_camera": "brings hardware of its own: camera",
     "sd_photos": "needs hardware the app does not have: sd_card",
     "tankerkoenig": "needs a value when it is built: prices",
