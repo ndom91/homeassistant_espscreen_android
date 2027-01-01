@@ -1,7 +1,10 @@
 package dev.tessera.screen;
 
-import android.content.Context;
+import android.app.Activity;
+import android.graphics.Rect;
+import android.os.Build;
 import android.util.DisplayMetrics;
+import android.util.Size;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -15,16 +18,16 @@ import org.libsdl.app.SDLSurface;
  * to the firmware; SDL's own part stays for the app's life cycle and keys.
  */
 final class ScreenSurface extends SDLSurface {
-    private int panelWidth;
-    private int panelHeight;
+    private final Activity activity;
+    private Size panelSize;
 
     /** @param panel "auto" for the window's shape, or a fixed size such as "1280x800" */
-    ScreenSurface(Context context, String panel) {
-        super(context);
+    ScreenSurface(Activity activity, String panel) {
+        super(activity);
+        this.activity = activity;
         if (!panel.equals("auto")) {
             String[] size = panel.split("x");
-            panelWidth = Integer.parseInt(size[0]);
-            panelHeight = Integer.parseInt(size[1]);
+            panelSize = new Size(Integer.parseInt(size[0]), Integer.parseInt(size[1]));
         }
     }
 
@@ -43,7 +46,9 @@ final class ScreenSurface extends SDLSurface {
     protected void onMeasure(int widthSpec, int heightSpec) {
         long width = MeasureSpec.getSize(widthSpec);
         long height = MeasureSpec.getSize(heightSpec);
-        if (panelHeight > 0) {
+        if (panelSize != null) {
+            int panelWidth = panelSize.getWidth();
+            int panelHeight = panelSize.getHeight();
             if (width * panelHeight > height * panelWidth) {
                 width = height * panelWidth / panelHeight;
             } else {
@@ -53,17 +58,30 @@ final class ScreenSurface extends SDLSurface {
         setMeasuredDimension((int) width, (int) height);
     }
 
+    // The first layout can still exclude the navigation bar. The firmware keeps this
+    // aspect ratio for its lifetime, so include the space immersive mode will reclaim.
+    private Size startupSize() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInMultiWindowMode()) {
+            return new Size(getWidth(), getHeight());
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Rect bounds = activity.getWindowManager().getCurrentWindowMetrics().getBounds();
+            return new Size(bounds.width(), bounds.height());
+        }
+        DisplayMetrics display = new DisplayMetrics();
+        getDisplay().getRealMetrics(display);
+        return new Size(display.widthPixels, display.heightPixels);
+    }
+
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        int viewWidth = panelHeight > 0 ? panelWidth : getWidth();
-        int viewHeight = panelHeight > 0 ? panelHeight : getHeight();
+        Size size = panelSize != null ? panelSize : startupSize();
         // SDL can start the firmware during surfaceChanged. Give it the viewport before that happens.
-        setSurface(holder.getSurface(), viewWidth, viewHeight, displayDpi());
+        setSurface(holder.getSurface(), size.getWidth(), size.getHeight(), displayDpi());
         super.surfaceChanged(holder, format, width, height);
         // SDL can skip an intermediate size while Android turns the activity to landscape.
-        if (panelHeight == 0 && mIsSurfaceReady && viewWidth > 0 && viewHeight > 0) {
-            panelWidth = viewWidth;
-            panelHeight = viewHeight;
+        if (mIsSurfaceReady && size.getWidth() > 0 && size.getHeight() > 0) {
+            panelSize = size;
         }
     }
 

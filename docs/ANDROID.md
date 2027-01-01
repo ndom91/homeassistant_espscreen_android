@@ -156,8 +156,9 @@ buffer with `ANativeWindow_lock`. No graphics driver takes part, so a driver's b
 - **Once per frame.** `host_glass` shows the picture when LVGL flushed a frame's last area.
 - **The window comes and goes** on Android's own thread (`ScreenSurface.java`), under one lock with the drawing. Without
   one the picture goes on changing, and a new window gets all of it.
-- **Canvas.** At startup the view supplies its landscape size and density before LVGL starts. The canvas matches the
-  view's aspect ratio and uses the generated look's 220 dpi raster density. Android scales that buffer to the view, so
+- **Canvas.** Before LVGL starts, the app takes the full window size, including any space the system bars still
+  occupy. Otherwise the first layout can leave black strips after the bars hide. In multi-window mode it uses the
+  visible view size. The canvas keeps that aspect ratio at the look's 220 dpi. Android scales the buffer to the view, so
   fonts, icons and spacing scale together. The buffer is limited to 2560 pixels on either edge and about 8 MiB in RGB565.
   The canvas stays fixed for one app process. A change of window shape fits the existing canvas until the next start.
   LVGL rounds flushes to a single pixel so an odd edge stays inside the buffer and uses the RGB565 row copy.
@@ -411,8 +412,9 @@ supported; Android 5 to 7 installs and gets fixes where they are found, but noth
   Manager does (`tests/layouts.py`), and meanwhile changes the font size, the density and dark mode, goes home and back,
   and turns the screen off and on. The same process has to live through it. Then it changes the language, in Home
   Assistant and in Android, and the app has to start again in the new one and show its charts. CI does this
-  on Android 8.0, 11 and 15. On Android 15 it also checks the canvas, grid and rotation choices at 16:10, 4:3,
-  16:9 and 1:1 with the same APK. It puts the device's settings back and removes the app first, so use an emulator.
+  on Android 8.0, 11 and 15. On Android 15 it checks the canvas, grid and rotation choices at 16:10, 4:3, 16:9
+  and 1:1 with the same APK and checks each screenshot for black borders.
+  It puts the device's settings back and removes the app first, so use an emulator.
 - **`tests/panel_geometry.cpp`** checks density scaling, buffer limits, the legacy default grid and larger saved grids.
 - **`tests/smoke_host.py`** sends the same pages to the desktop build (`--host`) under AddressSanitizer, which stops at
   the first access past the end of a buffer. The file's head has the commands.
