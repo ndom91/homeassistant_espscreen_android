@@ -2,7 +2,7 @@
 
     python3 tools/android/symbolize.py report.txt symbols/arm64-v8a
 
-The folder holds the unstripped libraries of the same build: the artifact symbols-<size> of the release's CI run, or
+The folder holds the unstripped libraries of the same build: the symbols artifact (symbols-<size> in older runs), or
 android/app/build/intermediates/merged_native_libs/ of a build of your own. Reads logcat's lines as well as the file.
 """
 import argparse

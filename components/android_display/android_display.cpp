@@ -23,6 +23,8 @@ namespace {
 std::mutex window_lock;
 ANativeWindow *window = nullptr;
 bool window_new = false;  // not drawn in yet: it needs its size, and the whole picture
+PanelSize viewport{};
+int viewport_dpi = 0;
 
 constexpr int32_t FORMAT_RGB_888 = 3;  // android/native_window.h does not name it, and some tablets hand it out
 
@@ -61,6 +63,15 @@ void write_row(uint8_t *to, int size, const uint16_t *from, int count) {
 }  // namespace
 
 void AndroidDisplay::setup() {
+  {
+    std::lock_guard<std::mutex> guard(window_lock);
+    if (this->canvas_dpi_ > 0 && viewport.width > 0 && viewport.height > 0) {
+      const auto canvas = canvas_for_window(viewport, viewport_dpi, this->canvas_dpi_);
+      this->set_dimensions(canvas.width, canvas.height);
+      ESP_LOGI(TAG, "viewport: %d x %d at %d dpi, canvas: %d x %d at %d dpi",
+               viewport.width, viewport.height, viewport_dpi, canvas.width, canvas.height, this->canvas_dpi_);
+    }
+  }
   this->picture_.assign(static_cast<size_t>(this->width_) * this->height_, 0);
   this->changed(0, 0, this->width_, this->height_);
 }
@@ -178,11 +189,16 @@ void AndroidDisplay::draw_pixel_at(int x, int y, Color color) {
 }  // namespace esphome::android_display
 
 // ScreenSurface: a window to draw in, or null when Android takes it back. Once this returned, the old one is not touched.
-extern "C" JNIEXPORT void JNICALL Java_dev_tessera_screen_ScreenSurface_setSurface(JNIEnv *env, jclass, jobject surface) {
+extern "C" JNIEXPORT void JNICALL Java_dev_tessera_screen_ScreenSurface_setSurface(
+    JNIEnv *env, jclass, jobject surface, jint width, jint height, jint dpi) {
   using namespace esphome::android_display;
   std::lock_guard<std::mutex> guard(window_lock);
   if (window != nullptr)
     ANativeWindow_release(window);
   window = surface != nullptr ? ANativeWindow_fromSurface(env, surface) : nullptr;
   window_new = window != nullptr;
+  if (window_new && width > 0 && height > 0) {
+    viewport = {width, height};
+    viewport_dpi = dpi;
+  }
 }

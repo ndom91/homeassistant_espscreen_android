@@ -2,7 +2,7 @@
 // tools/android/build.py generates the firmware's sources and passes them here as -PfirmwareCmake, with -PsdlDir, and
 // the app's version as -PversionName and -PversionCode (higher for every release, or Android refuses the update). For
 // the app's own updates (ScreenUpdate.java): -PreleaseTag (the GitHub release this APK is, none for a build that is no
-// release), -PupdateRepo (the repository whose releases it follows) and -Ppanel (the size in its APK's name).
+// release), and -PupdateRepo (the repository whose releases it follows). -Ppanel configures the renderer's canvas.
 plugins {
     id 'com.android.application'
 }

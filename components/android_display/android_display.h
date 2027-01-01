@@ -13,6 +13,7 @@
 
 #include "esphome/components/display/display.h"
 #include "esphome/core/component.h"
+#include "panel_geometry.h"
 
 namespace esphome::android_display {
 
@@ -30,6 +31,7 @@ class AndroidDisplay final : public display::Display {
     this->width_ = width;
     this->height_ = height;
   }
+  void set_canvas_dpi(int dpi) { this->canvas_dpi_ = dpi; }
   /// The firmware's boot asks this of the sdl display; this one always has a window, or waits for it.
   void set_headless(bool) {}
 
@@ -46,6 +48,7 @@ class AndroidDisplay final : public display::Display {
                             bool big_endian, int x_offset, int y_offset, int x_pad) override;
 
   int width_{0}, height_{0};
+  int canvas_dpi_{0};  // zero keeps the configured dimensions for a fixed-panel build
   std::vector<uint16_t> picture_;
   // What changed since the last show(): right and bottom are the first column and row past it.
   int left_{0}, top_{0}, right_{0}, bottom_{0};
