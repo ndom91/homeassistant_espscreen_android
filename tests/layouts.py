@@ -12,6 +12,7 @@ TESSERA = Path(__file__).resolve().parents[1] / 'tessera'
 sys.path[:0] = [str(TESSERA / 'diagnostics'), str(TESSERA / 'screen_manager' / 'app')]
 import send_layout  # noqa: E402
 from aioesphomeapi import APIClient  # noqa: E402
+from core import parse_shape, shape_of  # noqa: E402
 
 SENSORS = [{}, {'display': 'graph'}, {'size': 'wide'}, {'display': 'graph', 'size': 'wide'}, {'size': 'tall'},
            {'display': 'meter'}, {'display': 'graph', 'icon': 'thermometer'}]
@@ -76,6 +77,42 @@ def send_pages(port, rounds=3, pause=1.0, patience=60):
         asyncio.run(asyncio.wait_for(send(port, rounds, pause, patience), 120 + patience))
     finally:
         send_layout.demo_layout, send_layout.demo_states = demo
+
+
+async def ask_screen_shape(port):
+    client = await connect(port, patience=20)
+    try:
+        entities, services = await client.list_entities_services()
+        layout = next(entity for entity in entities if entity.name == 'Screen layout')
+        found = asyncio.get_running_loop().create_future()
+
+        def state(update):
+            if update.key == layout.key and not found.done():
+                shape = parse_shape(getattr(update, 'state', None))
+                if shape:
+                    found.set_result(shape)
+
+        client.subscribe_states(state)
+        reported = await asyncio.wait_for(found, 10)
+        sender = send_layout.api_sender(client, services)
+        await sender.probe()
+        screen = shape_of({'shape': reported})
+        return {key: screen[key] for key in ('width', 'height', 'dpi', 'columns', 'rows')}, sender.grids
+    finally:
+        await client.disconnect()
+
+
+def check_screen_shape(port, width, height):
+    """Check that the canvas seen by Screen Manager fits the viewport and agrees with the layout protocol."""
+    shape, grids = asyncio.run(ask_screen_shape(port))
+    if abs(shape['width'] * height / (shape['height'] * width) - 1) > .01:
+        raise AssertionError(f'{width}x{height} viewport: Screen Manager sees {shape}')
+    if not grids:
+        raise AssertionError('The screen did not return valid grid limits')
+    grid = grids['portrait' if grids['upright'] else 'landscape']
+    if (grid['columns'], grid['rows']) != (shape['columns'], shape['rows']):
+        raise AssertionError(f'The layout sensor {shape} and the protocol grid {grid} disagree')
+    return shape, grid
 
 
 def tessera_languages():

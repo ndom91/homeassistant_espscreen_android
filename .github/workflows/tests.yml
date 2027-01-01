@@ -131,7 +131,7 @@ jobs:
           ram-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1280x800
           script: |
-            .esphome/venv/bin/python tests/smoke_android.py window.apk --keep smoke/window
+            .esphome/venv/bin/python tests/smoke_android.py window.apk --keep smoke/window ${{ matrix.api == 35 && '--aspect-ratios' || '' }}
             .esphome/venv/bin/python tests/smoke_android.py sdl.apk --keep smoke/sdl
       - uses: actions/upload-artifact@v4
         if: always()

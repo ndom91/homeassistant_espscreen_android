@@ -24,8 +24,8 @@ import javax.net.ssl.HttpsURLConnection;
 
 /**
  * The app's own updates, for the Firmware update entity in Home Assistant (components/android_update). A check reads
- * the latest release of the repository the APK was built from (BuildConfig.UPDATE_REPO) and looks for the APK of this
- * panel size; an install streams that APK into a PackageInstaller session. Android installs it silently for a device
+ * the latest release of the repository the APK was built from (BuildConfig.UPDATE_REPO) and looks for the universal
+ * APK. An install streams it into a PackageInstaller session. Android installs it silently for a device
  * owner, and asks on the tablet otherwise; it takes only an APK signed with the app's own key. The firmware's thread
  * starts both and reads status(); the work runs on one thread of its own.
  */
@@ -107,7 +107,7 @@ final class ScreenUpdate {
             JSONObject release = new JSONObject(fetch(context,
                     "https://api.github.com/repos/" + BuildConfig.UPDATE_REPO + "/releases/latest"));
             String tag = release.getString("tag_name");
-            String asset = "tessera-screen-" + BuildConfig.PANEL + ".apk";
+            String asset = "tessera-screen.apk";
             String found = null;
             JSONArray assets = release.getJSONArray("assets");
             for (int i = 0; i < assets.length(); i++) {

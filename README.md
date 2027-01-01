@@ -26,11 +26,11 @@ Assistant if you haven't already.
 
 ## What you get
 
-- **Install without root.** Pick the APK for your display and install it on stock Android.
+- **Install without root.** The same APK fits different tablet displays on stock Android.
 - **Set up in Home Assistant.** Home Assistant discovers the tablet as an ESPHome device and sets up
   encryption. Arrange tiles and pages in the Tessera editor and send layout changes over Wi-Fi.
 - **Update from Home Assistant.** The app checks for new releases automatically. Click **Install** on its
-  **Firmware** entity to get the matching APK and keep your settings and pairing. Android may ask you to
+  **Firmware** entity to install the update and keep your settings and pairing. Android may ask you to
   confirm on the tablet.
 - **Use bundled plugins.** Enable Flip Clock, Photo Slideshow, Tap Sound, and other compatible plugins
   in Tessera. Plugin updates arrive with new APKs.
@@ -47,18 +47,7 @@ Assistant if you haven't already.
 ## 1. Install Tessera Screen
 
 On the tablet, open the [latest release](https://github.com/ndom91/homeassistant_espscreen_android/releases/latest).
-Under **Assets**, download the APK that matches your display.
-
-| Tablet resolution | APK |
-| --- | --- |
-| 1920 × 1200 | `tessera-screen-1920x1200.apk` |
-| 1280 × 800 | `tessera-screen-1280x800.apk` |
-| 1280 × 720 or 1920 × 1080 | `tessera-screen-1280x720.apk` |
-| 1024 × 600 | `tessera-screen-1024x600.apk` |
-| 800 × 480 | `tessera-screen-800x480.apk` |
-
-Check the tablet's specs if you're unsure of its resolution. For other resolutions, choose the closest
-match in shape. The app scales to fit and may leave bars at the edges.
+Under **Assets**, download `tessera-screen.apk`. The app fits the display when it starts.
 
 Open the APK and allow your browser or file manager to install it if Android asks.
 
@@ -127,7 +116,7 @@ For a manual update, install the newer APK over the existing app to keep your se
 
 ## Development
 
-See the [build commands](docs/ANDROID.md#building) for custom resolutions and local installs.
+See the [build commands](docs/ANDROID.md#building) for local installs and fixed-size diagnostic builds.
 The [Android documentation](docs/ANDROID.md) describes the build and upstream release process.
 
 ## License and thanks

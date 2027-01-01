@@ -19,8 +19,8 @@ and setting it up: [the README](../README.md).
   screen, in front of the lock screen, and answering the firmware's calls), `BootReceiver.java` and `KioskAdmin.java`.
   The launcher icon is Tessera's mark (`tessera/docs/images/tessera-mark.svg`) as vector drawables, adaptive from
   Android 8.
-- `.github/workflows/android.yml` builds the APKs: every size for a release or a run by hand, 1280x800 alone for a push
-  to `main` or a pull request. Those that touch only `README.md` or files under `docs/` skip the build. `upstream.yml` follows Tessera's releases (below).
+- `.github/workflows/android.yml` builds one APK. Pushes and pull requests that touch only `README.md` or files under
+  `docs/` skip the build. `upstream.yml` follows Tessera's releases (below).
 
 `build.py` also works from inside Tessera's own tree (with `tools/android/`, `android/` and `components/` copied in), so the app could
 move into Tessera itself unchanged.
@@ -156,7 +156,13 @@ buffer with `ANativeWindow_lock`. No graphics driver takes part, so a driver's b
 - **Once per frame.** `host_glass` shows the picture when LVGL flushed a frame's last area.
 - **The window comes and goes** on Android's own thread (`ScreenSurface.java`), under one lock with the drawing. Without
   one the picture goes on changing, and a new window gets all of it.
-- **Scaling** is Android's: the buffer has the panel's size, and the view the panel's shape, with black bars beside it.
+- **Canvas.** At startup the view supplies its landscape size and density before LVGL starts. The canvas matches the
+  view's aspect ratio and uses the generated look's 220 dpi raster density. Android scales that buffer to the view, so
+  fonts, icons and spacing scale together. The buffer is limited to 2560 pixels on either edge and about 8 MiB in RGB565.
+  The canvas stays fixed for one app process. A change of window shape fits the existing canvas until the next start.
+- **Grids.** The build reserves the supported eight by eight cells. At boot, the size of the canvas and the look's
+  minimum cell size set the smaller limits the screen reports. A saved grid is restored when it fits. The Screen layout
+  sensor and the layout protocol report the canvas and the grid to Screen Manager.
 - **A finger** comes straight from the view. A tap shorter than the 20 ms between two reads still counts.
 
 `build.py --display sdl` builds with ESPHome's own `sdl` display instead, as every release up to 0.80.0 did and the
@@ -363,7 +369,8 @@ python3 -m venv .esphome/venv
 .esphome/venv/bin/python tools/android/build.py
 ```
 
-The default build creates a 1280 × 800 debug APK. To build for a 1920 × 1200 tablet with a 10.1-inch display:
+The default build creates a debug APK that takes its size from the window. To reproduce a fixed 1920 × 1200 canvas
+at the density of a 10.1-inch display:
 
 ```bash
 .esphome/venv/bin/python tools/android/build.py --panel 1920x1200 --inch 10.1
@@ -400,7 +407,8 @@ supported; Android 5 to 7 installs and gets fixes where they are found, but noth
   Manager does (`tests/layouts.py`), and meanwhile changes the font size, the density and dark mode, goes home and back,
   and turns the screen off and on. The same process has to live through it. Then it changes the language, in Home
   Assistant and in Android, and the app has to start again in the new one and show its charts. CI does this
-  on Android 8.0, 11 and 15. It puts the device's settings back and removes the app first, so use an emulator.
+  on Android 8.0, 11 and 15. On Android 15 it also checks the Screen Manager canvas and grid against 16:10, 4:3 and
+  16:9 viewports with the same APK. It puts the device's settings back and removes the app first, so use an emulator.
 - **`tests/smoke_host.py`** sends the same pages to the desktop build (`--host`) under AddressSanitizer, which stops at
   the first access past the end of a buffer. The file's head has the commands.
 - **`tests/test_roots.py`**, **`tests/test_crash_report.py`** and **`tests/test_video.py`** each say what they need.
@@ -422,7 +430,7 @@ adb logcat -d -s tessera | grep 'crash: ' > report.txt
 ```
 
 The addresses become functions and lines with the unstripped libraries of the same build. A release's run, and a
-run of the **Android** workflow by hand, keeps them for 90 days as the artifact `symbols-<size>`; for a build of your own
+run of the **Android** workflow by hand, keeps them for 90 days as the artifact `symbols`; for a build of your own
 they are under `android/app/build/intermediates/merged_native_libs/`. The report names its build, and the tool refuses
 another's:
 
@@ -443,15 +451,13 @@ The app updates itself from Home Assistant, as an ESP32 screen does: a **Firmwar
 ESPHome's own `http_request` update builds for the ESP32 alone, and the NDK has no TLS for GitHub, so Android does
 the work.
 
-- **What an APK knows:** its release tag, the repository it follows and its panel size, as `BuildConfig` fields.
-  `android.yml` works the tag out in its first job and hands it, with `GITHUB_REPOSITORY`, to every APK build
-  (`--release-tag`, `--update-repo`); the size comes from the board or `--panel`, and the build checks it against the
-  asset's name. A build that is no release has no tag: it reports `dev` and offers nothing.
+- **What an APK knows:** its release tag and the repository it follows, as `BuildConfig` fields. `android.yml` hands
+  them to the build as `--release-tag` and `--update-repo`. A development build has no release tag and reports `dev`.
 - **The version Home Assistant compares** is the tag's, with its run number after a dot: `android-v0.73.0-16` is
   `0.73.0.16`, also the app's `versionName`. With a dash Home Assistant would read a pre-release, older than `0.73.0`.
-- **The check** runs 30 s after the start, every 6 hours and on Home Assistant's check: GitHub's `releases/latest` of
-  the repository, the asset `tessera-screen-<W>x<H>.apk`, and any tag other than the APK's own is an update. The
-  release notes' first paragraph is the entity's summary.
+- **The check** runs 30 s after the start, every 6 hours and on Home Assistant's check. It looks for `tessera-screen.apk`
+  in the repository's latest release. Earlier apps look for their resolution in the filename and only check the latest
+  release, so releases also include copies under the five original names. All six files contain the same signed APK.
 - **The install** streams the asset into a `PackageInstaller` session, with its progress on the entity. Android skips
   its installer confirmation for a device owner. On other tablets, `ScreenUpdate.Status` opens the Android
   confirmation dialog. The first update also asks for permission to install from Tessera Screen. On a regular tablet, Play Protect can also show a harmful app warning after
@@ -487,4 +493,3 @@ the updated submodule and plugin lock together.
   panel off would need a way to switch it on again by touch, which Android does not give an app.
 - **Very short taps can be missed** with the `sdl` display. ESPHome's SDL touchscreen reads the pointer every 20 ms, and
   a tap shorter than that may fall between two reads. A finger normally presses longer.
-- **High-resolution tablets** (2560 x 1600) get the board's picture scaled up; not measured yet.

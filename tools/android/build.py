@@ -21,9 +21,8 @@ the part it looked for when a Tessera release changed its shape (host.shape_erro
   the touchscreen's transform is reset, since SDL reports the window's own coordinates;
 - Tessera plugins are built in: every plugin of plugins.lock.json (the plugins index at a Tessera release, the ones
   that fit a tablet) as Tessera writes a screen's plugins file, so a tablet runs them as an ESP32 screen does;
-- with --panel and --inch, the board is drawn at a tablet's own resolution and density instead of the board's: the looks
-  size everything in millimetres by the density (DISPLAY_DPI), so a tile, a letter and a key keep their size on the
-  tablet's glass, drawn with all its pixels. The board still gives the grid and what the add-on knows of the screen.
+- the Android window picks its canvas at startup. The generated look has one logical density; the window's size and DPI
+  give the canvas that keeps that look's dimensions on the glass. --panel and --inch build a fixed canvas for diagnostics.
 
 ESPHome writes the C++ and, for the host platform, resolves the libraries and the compiler flags itself (ESPHome 2026.11
 and later: no PlatformIO); this asks it for them in the same process and writes firmware.cmake.
@@ -53,6 +52,7 @@ import sys
 import tarfile
 import urllib.request
 from pathlib import Path
+from textwrap import dedent, indent
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -65,6 +65,28 @@ from plugin_lock import PLUGINS_EXCLUDE, PLUGINS_LOCK, chosen_plugins, lock_plug
 WORK = REPO / '.esphome' / 'android'
 DEPS = WORK / 'deps'
 SDL_VERSION = '2.32.10'
+# The shared raster density for the generated fonts, glyphs and look. Window size and physical DPI decide how many
+# logical pixels fit, so the existing millimetre-based styles all scale together.
+ANDROID_CANVAS_DPI = 220
+# Use the standard grid formula with the canvas measured at boot, before restoring a saved grid.
+ANDROID_GRIDS = '''          {
+            const int canvas_w = id(my_display).get_width(), canvas_h = id(my_display).get_height();
+            const int wide = std::max(canvas_w, canvas_h), tall = std::min(canvas_w, canvas_h);
+            for (int way = 0; way < 2; ++way) {
+              const int width = way == 0 ? wide : tall, height = way == 0 ? tall : wide;
+              auto &range = runtime_tiles::GRID_RANGES[way];
+              range.max_columns = esphome::android_display::grid_limit(
+                  width - 2 * ${GRID_MARGIN}, ${GRID_GAP_X}, ${GRID_CELL_MIN_W});
+              range.max_rows = esphome::android_display::grid_limit(
+                  height - ${SCROLL_Y} - ${PAGE_BAR_H}, ${GRID_GAP_Y}, ${GRID_CELL_MIN_H});
+              range.max_columns = std::max(range.max_columns, range.min_columns);
+              range.max_rows = std::max(range.max_rows, range.min_rows);
+              auto &grid = runtime_tiles::chosen_grids[way];
+              grid.columns = std::clamp(grid.columns, range.min_columns, range.max_columns);
+              grid.rows = std::clamp(grid.rows, range.min_rows, range.max_rows);
+            }
+          }
+'''
 # Flags of ESPHome's host build that belong to the machine it runs on (its SDL2's folders and libraries), and its
 # include of src/, which CMakeLists.txt adds itself.
 MACHINE_FLAG = re.compile(r'^-(I|L|l|Wl,|framework$)')
@@ -300,6 +322,7 @@ class AndroidBuild(host.Build):
         self.name, self.friendly, self.backlight, self.plugins = name, friendly, backlight, list(plugins)
         self.panel, self.inch = panel, inch  # a tablet's own glass: (width, height) lying down, its diagonal
         self.own_window = own_window  # drawn in without OpenGL (components/android_display)
+        self.adaptive = own_window and panel is None
         self.size = None  # the glass it is built for, (width, height) lying down: known once package() ran
 
     def components(self):
@@ -335,6 +358,16 @@ class AndroidBuild(host.Build):
         if volume_tile.is_file() and re.search(volume_style, volume_tile.read_text(), re.M):
             self.mirror_rewrite(volume_tile.name, volume_style, r'\1\2if (w.pill_value)\n\2  \3',
                                 "the media volume pill's optional value label")
+        if self.adaptive:
+            # Keep the compile-time array capacity while letting boot set the limits used by the layout protocol.
+            self.mirror_rewrite(
+                'runtime_model.h',
+                r'^(constexpr GridRange )GRID_RANGES(\[2\] = \{[^;]+;\n)'
+                r'([\s\S]+?^static_assert\(OWN_GRIDS_TAKEN,)',
+                lambda m: (f'{m[1]}GRID_CAPACITY{m[2]}'
+                           'inline GridRange GRID_RANGES[2] = {GRID_CAPACITY[0], GRID_CAPACITY[1]};\n'
+                           + m[3].replace('GRID_RANGES', 'GRID_CAPACITY')),
+                "the grid capacity and ranges of the runtime model")
 
     def mirror_rewrite(self, name, pattern, replacement, what):
         """One rewrite of a file of the mirror's smart_display; the mirror's files are links into Tessera's tree."""
@@ -362,6 +395,13 @@ class AndroidBuild(host.Build):
         core = rewrite(core, r'^(    name: "Device name"\n    entity_category: diagnostic\n)'
                               r'    lambda: \'return (?:\{"\$\{DEVICE_NAME\}"\}|\{App\.get_name\(\)(?:\.str\(\))?\});\'\n',
                        r"\1    lambda: 'return {App.get_name().str()};'\n", 'the Device name sensor of the host core')
+        if self.adaptive:
+            core = rewrite(core, r'^([ ]+)runtime_tiles::load_settings\(\);$',
+                           lambda m: indent(dedent(ANDROID_GRIDS), m[1]) + m[0], 'the settings load of the host core')
+            core = rewrite(
+                core, r'^([ ]+ui::configure\([^\n]+), \$\{PANEL_W\}, \$\{PANEL_H\}\);$',
+                r'\1, id(my_display).get_width(), id(my_display).get_height());',
+                'the canvas dimensions of the host look')
         core_path.write_text(core)
         # SDL reports the window's own coordinates: whatever the board's touch panel needs turned or mirrored, here
         # nothing is (the transform core gives the touchscreen, by the substitutions it names).
@@ -371,10 +411,15 @@ class AndroidBuild(host.Build):
         board = (self.tree / 'packages' / 'boards' / self.variant.file).read_text()
         panel = [int(re.search(rf'(?m)^  {key}: "?(\d+)"?', board)[1]) for key in ('PANEL_W', 'PANEL_H')]
         width, height = max(panel), min(panel)
-        density = []
+        sizing = []
         if self.panel:
             width, height = self.panel
-            density = [('DISPLAY_DPI', math.hypot(width, height) / self.inch)]
+            sizing = [('DISPLAY_DPI', math.hypot(width, height) / self.inch)]
+        if self.adaptive:
+            sizing = [('DISPLAY_DPI', ANDROID_CANVAS_DPI)] + [
+                (key, 8) for key in ('GRID_MAX_COLUMNS', 'GRID_MAX_ROWS',
+                                     'GRID_MAX_COLUMNS_PORTRAIT', 'GRID_MAX_ROWS_PORTRAIT')
+            ]
         self.size = (width, height)
         hw_path = mirror_root / 'host-hw.yaml'
         hw = rewrite(hw_path.read_text(), r'^      width: \d+\n      height: \d+\n',
@@ -383,11 +428,14 @@ class AndroidBuild(host.Build):
             for block in ('display', 'touchscreen'):
                 hw = rewrite(hw, rf'^{block}:\n  - platform: sdl\n', f'{block}:\n  - platform: android_display\n',
                              f'the {block} of host-hw.yaml')
+        if self.adaptive:
+            hw = rewrite(hw, r'^(    id: my_display\n)',
+                         rf'\1    canvas_dpi: {ANDROID_CANVAS_DPI}\n', 'the Android display in host-hw.yaml')
         hw_path.write_text(backlight_to_screen(hw, mirror_root / 'packages', self.backlight))
         sound = f'\n  BOOT_AUDIO: |-{BOOT_AUDIO}'
         lying = ''.join(f'\n  {key}: "{value}"' for key, value in
                         [('PANEL_W', width), ('PANEL_H', height), ('ROTATION_LANDSCAPE', 0), ('LVGL_ROTATION', 0)]
-                        + density + [(key, 'false') for key in transform])
+                        + sizing + [(key, 'false') for key in transform])
         # The letters of every script a language is written in, which a screen's build takes for its own language alone.
         letters = re.findall(r'(?m)^  (SCRIPT_GLYPHS_\w+): ', core)
         if not letters:
@@ -606,7 +654,7 @@ def main():
                          plugins=plugins, own_window=own_window)
     src, cflags, cxxflags, libraries = build.generate()
     cmake = firmware_cmake(src, cflags, cxxflags, libraries)
-    size = 'x'.join(map(str, build.size))
+    size = 'auto' if build.adaptive else 'x'.join(map(str, build.size))
     print(f'firmware: {cmake}')
     print(f'panel: {size}')
     if args.generate_only:
