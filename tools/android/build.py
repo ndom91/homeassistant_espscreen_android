@@ -327,6 +327,14 @@ class AndroidBuild(host.Build):
                             r'    for key, text in sorted\(plugin_texts\(folder, (?:language|own\.get\(CONF_LANGUAGE, "en"\))\)'
                             r'\.items\(\)\):\n        cg\.add\(var\.set_text\(key, text\)\)\n',
                             lambda _: PLUGIN_TEXTS, "a plugin's texts in one language")
+        # Tessera 0.4.140 styles the volume pill's optional value label even when no label was drawn.
+        # Patch the affected form in the mirror until Tessera ships the guard.
+        volume_style = (r'^(    glass\(w\.pill\);\n)(    )'
+                        r'(set_color\(w\.pill_value, LV_STYLE_TEXT_COLOR, photo \? ink :[^\n]*\);)$')
+        volume_tile = self.work / 'components' / 'smart_display' / 'tall_tile_lvgl.h'
+        if volume_tile.is_file() and re.search(volume_style, volume_tile.read_text(), re.M):
+            self.mirror_rewrite(volume_tile.name, volume_style, r'\1\2if (w.pill_value)\n\2  \3',
+                                "the media volume pill's optional value label")
 
     def mirror_rewrite(self, name, pattern, replacement, what):
         """One rewrite of a file of the mirror's smart_display; the mirror's files are links into Tessera's tree."""

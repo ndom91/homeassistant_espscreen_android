@@ -60,6 +60,8 @@ board's include tree with the ESP32 hardware taken out, and an SDL display and t
      LVGL turns a quarter (every 1280 x 800 board) gives the same sizes, since the looks take the long and the short
      side. The touchscreen's transform (`swap_xy`, `mirror_x`, `mirror_y`) is reset: SDL reports the window's own
      coordinates.
+   - Tessera 0.4.140's media player volume control can have a pill without a value label. The mirror only styles the
+     label when it exists. `tests/smoke_host.py` sends the pages that exercise this under AddressSanitizer.
 2. ESPHome writes the C++ (`compile --only-generate`) in the same Python process, and its native host build (ESPHome
    2026.11 and later, no PlatformIO) then gives what it would compile it with: the C and C++ flags, and each library
    (LVGL, ArduinoJson, and noise-c and libsodium for the encryption) with its sources, include folders, own flags and
