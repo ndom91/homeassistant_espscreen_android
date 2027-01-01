@@ -109,6 +109,19 @@ def languages(device, sdk):
         return f'{type(wrong).__name__}: {wrong}'
 
 
+def check_screen_edges(width, height, pixels):
+    """The demo background reaches each edge. Letterboxing leaves an entire row or column black."""
+    edges = {
+        'top': range(width),
+        'bottom': range(width * (height - 1), width * height),
+        'left': range(0, width * height, width),
+        'right': range(width - 1, width * height, width),
+    }
+    for edge, indices in edges.items():
+        if not any(pixels[4 * i:4 * i + 3] != b'\0\0\0' for i in indices):
+            raise AssertionError(f'{width}x{height}: black strip at the {edge} of the screen')
+
+
 def aspect_ratios(device):
     """Restart the app in four window shapes over one install of the universal APK."""
     try:
@@ -118,6 +131,7 @@ def aspect_ratios(device):
             device.start()
             shape, grid = check_screen_shape(PORT, width, height)
             send_pages(PORT, rounds=1)
+            check_screen_edges(*device.screenshot())
             print(f'ok: {width}x{height} viewport, canvas {shape}, grid {grid}', flush=True)
     finally:
         device.shell('wm', 'size', 'reset')

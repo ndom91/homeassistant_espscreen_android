@@ -97,7 +97,7 @@ public class ScreenActivity extends SDLActivity {
     /** The firmware draws in the window itself, or through SDL and OpenGL (build.py --display). */
     @Override
     protected SDLSurface createSDLSurface(Context context) {
-        return BuildConfig.OWN_WINDOW ? new ScreenSurface(context, BuildConfig.PANEL) : super.createSDLSurface(context);
+        return BuildConfig.OWN_WINDOW ? new ScreenSurface(this, BuildConfig.PANEL) : super.createSDLSurface(context);
     }
 
     @Override
