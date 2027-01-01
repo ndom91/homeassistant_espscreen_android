@@ -61,6 +61,10 @@ jobs:
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install \
             "ndk;28.2.13676358" "cmake;3.31.6" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Adaptive canvas and saved grids
+        run: |
+          c++ -std=c++17 -Itessera tests/panel_geometry.cpp -o "$RUNNER_TEMP/panel_geometry"
+          "$RUNNER_TEMP/panel_geometry"
       - name: The updater's certificates
         run: python tests/test_roots.py
       - name: The length of a text

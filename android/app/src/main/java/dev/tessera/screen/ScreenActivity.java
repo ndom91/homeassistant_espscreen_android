@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -20,6 +21,7 @@ import android.os.Bundle;
 import android.os.Process;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -64,6 +66,12 @@ public class ScreenActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // A manifest landscape lock can letterbox square displays before the surface is measured.
+        DisplayMetrics display = new DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(display);
+        if (!BuildConfig.OWN_WINDOW || !BuildConfig.PANEL.equals("auto") || display.widthPixels != display.heightPixels) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        }
         shareCamera = getPreferences(MODE_PRIVATE).getBoolean("camera", false) && cameraPermission();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

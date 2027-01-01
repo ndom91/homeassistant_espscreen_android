@@ -110,9 +110,9 @@ def languages(device, sdk):
 
 
 def aspect_ratios(device):
-    """Restart the app in three window shapes over one install of the universal APK."""
+    """Restart the app in four window shapes over one install of the universal APK."""
     try:
-        for width, height in ((1280, 800), (1440, 1080), (1920, 1080)):
+        for width, height in ((1280, 800), (1440, 1080), (1920, 1080), (1080, 1080)):
             device.shell('am', 'force-stop', APP)
             device.shell('wm', 'size', f'{width}x{height}')
             device.start()
@@ -128,7 +128,7 @@ def main():
     parser.add_argument('apk', type=Path)
     parser.add_argument('--serial')
     parser.add_argument('--keep', type=Path, help='a folder for the log and, when the charts are missing, the screen')
-    parser.add_argument('--aspect-ratios', action='store_true', help='also test 16:10, 4:3 and 16:9 on the universal APK')
+    parser.add_argument('--aspect-ratios', action='store_true', help='also test 16:10, 4:3, 16:9 and square on the universal APK')
     args = parser.parse_args()
     device = Device(args.serial)
     sdk = int(device.shell('getprop', 'ro.build.version.sdk'))
@@ -194,6 +194,10 @@ def main():
                 print(f'  (no picture: {lost})', flush=True)
                 time.sleep(2)
                 device.connect()
+            finally:
+                # The next test restarts the app and uses the same layout sender.
+                if args.aspect_ratios:
+                    feed.join()
         if orange < CHARTS:
             failures.append(f'no charts on the screen ({orange} pixels of their lines, {width}x{height})')
         print(f'charts: {orange} pixels of their lines at {width}x{height}', flush=True)

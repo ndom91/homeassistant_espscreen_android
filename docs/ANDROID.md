@@ -160,9 +160,13 @@ buffer with `ANativeWindow_lock`. No graphics driver takes part, so a driver's b
   view's aspect ratio and uses the generated look's 220 dpi raster density. Android scales that buffer to the view, so
   fonts, icons and spacing scale together. The buffer is limited to 2560 pixels on either edge and about 8 MiB in RGB565.
   The canvas stays fixed for one app process. A change of window shape fits the existing canvas until the next start.
-- **Grids.** The build reserves the supported eight by eight cells. At boot, the size of the canvas and the look's
-  minimum cell size set the smaller limits the screen reports. A saved grid is restored when it fits. The Screen layout
-  sensor and the layout protocol report the canvas and the grid to Screen Manager.
+  LVGL rounds flushes to a single pixel so an odd edge stays inside the buffer and uses the RGB565 row copy.
+- **Grids.** The build reserves eight by eight cells. At boot, `panel_geometry.h` fits the starting grid to the canvas
+  and restores saved grids for both orientations against that full capacity. The limits sent to Screen Manager accept
+  the saved choices and the old APKs' default 5×5 layout, which can exist only in Screen Manager. On a smaller display
+  those layouts may have smaller tiles than the recommended size.
+- **Rotation.** A square canvas accepts quarter turns on the screen and through the Rotation entity. A rectangular
+  canvas accepts half turns there. To switch between landscape and portrait, use Screen Manager's layout orientation.
 - **A finger** comes straight from the view. A tap shorter than the 20 ms between two reads still counts.
 
 `build.py --display sdl` builds with ESPHome's own `sdl` display instead, as every release up to 0.80.0 did and the
@@ -407,8 +411,9 @@ supported; Android 5 to 7 installs and gets fixes where they are found, but noth
   Manager does (`tests/layouts.py`), and meanwhile changes the font size, the density and dark mode, goes home and back,
   and turns the screen off and on. The same process has to live through it. Then it changes the language, in Home
   Assistant and in Android, and the app has to start again in the new one and show its charts. CI does this
-  on Android 8.0, 11 and 15. On Android 15 it also checks the Screen Manager canvas and grid against 16:10, 4:3 and
-  16:9 viewports with the same APK. It puts the device's settings back and removes the app first, so use an emulator.
+  on Android 8.0, 11 and 15. On Android 15 it also checks the canvas, grid and rotation choices at 16:10, 4:3,
+  16:9 and 1:1 with the same APK. It puts the device's settings back and removes the app first, so use an emulator.
+- **`tests/panel_geometry.cpp`** checks density scaling, buffer limits, the legacy default grid and larger saved grids.
 - **`tests/smoke_host.py`** sends the same pages to the desktop build (`--host`) under AddressSanitizer, which stops at
   the first access past the end of a buffer. The file's head has the commands.
 - **`tests/test_roots.py`**, **`tests/test_crash_report.py`** and **`tests/test_video.py`** each say what they need.

@@ -94,6 +94,10 @@ async def ask_screen_shape(port):
 
         client.subscribe_states(state)
         reported = await asyncio.wait_for(found, 10)
+        rotation = next(entity for entity in entities if entity.name == 'Rotation')
+        expected = ['0°', '90°', '180°', '270°'] if reported['width'] == reported['height'] else ['0°', '180°']
+        if list(rotation.options) != expected:
+            raise AssertionError(f'Rotation options {rotation.options} for {reported}, expected {expected}')
         sender = send_layout.api_sender(client, services)
         await sender.probe()
         screen = shape_of({'shape': reported})
@@ -112,6 +116,8 @@ def check_screen_shape(port, width, height):
     grid = grids['portrait' if grids['upright'] else 'landscape']
     if (grid['columns'], grid['rows']) != (shape['columns'], shape['rows']):
         raise AssertionError(f'The layout sensor {shape} and the protocol grid {grid} disagree')
+    if min(grids['landscape']['max']) < 5:
+        raise AssertionError(f"The fixed APK's default 5x5 layout cannot sync: {grids}")
     return shape, grid
 
 

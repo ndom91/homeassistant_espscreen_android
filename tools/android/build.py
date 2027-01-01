@@ -52,7 +52,6 @@ import sys
 import tarfile
 import urllib.request
 from pathlib import Path
-from textwrap import dedent, indent
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -68,25 +67,6 @@ SDL_VERSION = '2.32.10'
 # The shared raster density for the generated fonts, glyphs and look. Window size and physical DPI decide how many
 # logical pixels fit, so the existing millimetre-based styles all scale together.
 ANDROID_CANVAS_DPI = 220
-# Use the standard grid formula with the canvas measured at boot, before restoring a saved grid.
-ANDROID_GRIDS = '''          {
-            const int canvas_w = id(my_display).get_width(), canvas_h = id(my_display).get_height();
-            const int wide = std::max(canvas_w, canvas_h), tall = std::min(canvas_w, canvas_h);
-            for (int way = 0; way < 2; ++way) {
-              const int width = way == 0 ? wide : tall, height = way == 0 ? tall : wide;
-              auto &range = runtime_tiles::GRID_RANGES[way];
-              range.max_columns = esphome::android_display::grid_limit(
-                  width - 2 * ${GRID_MARGIN}, ${GRID_GAP_X}, ${GRID_CELL_MIN_W});
-              range.max_rows = esphome::android_display::grid_limit(
-                  height - ${SCROLL_Y} - ${PAGE_BAR_H}, ${GRID_GAP_Y}, ${GRID_CELL_MIN_H});
-              range.max_columns = std::max(range.max_columns, range.min_columns);
-              range.max_rows = std::max(range.max_rows, range.min_rows);
-              auto &grid = runtime_tiles::chosen_grids[way];
-              grid.columns = std::clamp(grid.columns, range.min_columns, range.max_columns);
-              grid.rows = std::clamp(grid.rows, range.min_rows, range.max_rows);
-            }
-          }
-'''
 # Flags of ESPHome's host build that belong to the machine it runs on (its SDL2's folders and libraries), and its
 # include of src/, which CMakeLists.txt adds itself.
 MACHINE_FLAG = re.compile(r'^-(I|L|l|Wl,|framework$)')
@@ -396,8 +376,18 @@ class AndroidBuild(host.Build):
                               r'    lambda: \'return (?:\{"\$\{DEVICE_NAME\}"\}|\{App\.get_name\(\)(?:\.str\(\))?\});\'\n',
                        r"\1    lambda: 'return {App.get_name().str()};'\n", 'the Device name sensor of the host core')
         if self.adaptive:
-            core = rewrite(core, r'^([ ]+)runtime_tiles::load_settings\(\);$',
-                           lambda m: indent(dedent(ANDROID_GRIDS), m[1]) + m[0], 'the settings load of the host core')
+            core = rewrite(core, r'^( +runtime_tiles::hang_at_boot\(.*), \$\{PANEL_W\} == \$\{PANEL_H\}\);$',
+                           r'\1, id(my_display).get_width() == id(my_display).get_height());', 'the boot orientation')
+            core = rewrite(core, r'^( +)settings_screen::quarter_turns = \$\{PANEL_W\} == \$\{PANEL_H\};$',
+                           r'\1settings_screen::quarter_turns = runtime_tiles::square_glass;\n'
+                           r'\1if (runtime_tiles::square_glass) id(setting_rotation).traits.set_options({"0°", "90°", "180°", "270°"});\n'
+                           r'\1else id(setting_rotation).traits.set_options({"0°", "180°"});', 'the rotation options')
+            core = rewrite(core, r'^( +)runtime_tiles::load_settings\(\);$',
+                           r'\1esphome::android_display::configure_grids(\n'
+                           r'\1    {id(my_display).get_width(), id(my_display).get_height()},\n'
+                           r'\1    {${GRID_MARGIN}, ${SCROLL_Y} + ${PAGE_BAR_H}, ${GRID_GAP_X}, ${GRID_GAP_Y}, ${GRID_CELL_MIN_W}, ${GRID_CELL_MIN_H}},\n'
+                           r'\1    runtime_tiles::GRID_RANGES, runtime_tiles::chosen_grids, runtime_tiles::load_settings);',
+                           'the settings load of the host core')
             core = rewrite(
                 core, r'^([ ]+ui::configure\([^\n]+), \$\{PANEL_W\}, \$\{PANEL_H\}\);$',
                 r'\1, id(my_display).get_width(), id(my_display).get_height());',
@@ -431,6 +421,8 @@ class AndroidBuild(host.Build):
         if self.adaptive:
             hw = rewrite(hw, r'^(    id: my_display\n)',
                          rf'\1    canvas_dpi: {ANDROID_CANVAS_DPI}\n', 'the Android display in host-hw.yaml')
+            # Two-pixel rounding can extend a flush past an odd canvas edge, bypassing the RGB565 row copy.
+            hw += '\nlvgl:\n  draw_rounding: 1\n'
         hw_path.write_text(backlight_to_screen(hw, mirror_root / 'packages', self.backlight))
         sound = f'\n  BOOT_AUDIO: |-{BOOT_AUDIO}'
         lying = ''.join(f'\n  {key}: "{value}"' for key, value in
