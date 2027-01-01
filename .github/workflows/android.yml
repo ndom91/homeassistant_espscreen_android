@@ -214,9 +214,13 @@ jobs:
             cp dist/tessera-screen.apk "dist/tessera-screen-${size}.apk"
           done
           notes=$(cat <<EOF
-          After starting the update in Home Assistant, you must go to the tablet and tap Update in the Android installer to finish, unless the tablet is configured in full kiosk mode (Android device owner). On the first update, Android may ask you to allow Tessera Screen to install unknown apps.
+          Tessera Screen now ships as one APK that should work at all screen resolutions. If you start the update in Home Assistant, tap Update on the tablet to finish unless it runs in full kiosk mode (Android device owner).
 
-          The Tessera screen firmware ${firmware} for Android tablets, from Tessera ${upstream:-$pinned}. Install tessera-screen.apk on any supported tablet. The resolution-specific filenames contain the same APK for existing installs.
+          For a new installation, download **tessera-screen.apk**. The app fits your screen when it starts. The five files with resolutions in their names are identical copies so older installations can still find the update.
+
+          On your first update, Android may ask you to allow Tessera Screen to install unknown apps.
+
+          Based on Tessera ${upstream:-$pinned} with screen firmware ${firmware}.
           EOF
           )
           gh release create "$tag" dist/*.apk --target "$(git rev-parse HEAD)" \
